@@ -23,7 +23,7 @@ Incident assistant for the VPS platform: turns Uptime Kuma alerts into GitHub is
 
 - Turns Uptime Kuma alerts into GitHub issues: one issue per incident, later alerts become comments
 - Rules set category and severity; an LLM on Amazon Bedrock suggests the causing change and a runbook section
-- Every claim of the LLM is checked against the supplied facts before it is published; a human decides what to do
+- The LLM answer is checked before it is published: it has to match the schema and may only name supplied facts, changes and runbook sections by their IDs; a human decides what to do
 - Reads only public repositories and writes only issues and Telegram messages
 
 ## How it works
