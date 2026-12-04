@@ -9,6 +9,12 @@ updates:
     cooldown:
       default-days: 14
     open-pull-requests-limit: 5
+    # pydantic pins pydantic-core exactly, so update them together
+    groups:
+      pydantic:
+        patterns:
+          - "pydantic"
+          - "pydantic-core"
     commit-message:
       prefix: "chore(deps)"
 
@@ -21,6 +27,11 @@ updates:
       default-days: 14
     commit-message:
       prefix: "ci(deps)"
+    # init, analyze and upload-sarif must share one version, so update them together
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   # Base image in Dockerfile
   - package-ecosystem: "docker"
