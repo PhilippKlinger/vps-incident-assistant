@@ -1,6 +1,6 @@
 # Runtime dependencies with the full transitive set pinned (pip freeze of a clean venv).
 # Dependabot updates every line; the image and pip-audit use exactly this set.
-annotated-doc==0.0.6
+annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 certifi==2026.10.23
