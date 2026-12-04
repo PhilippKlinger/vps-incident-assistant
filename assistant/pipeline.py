@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from assistant.config import Config, Settings
+from assistant.config import Config, Project, Settings
 from assistant.context import IncidentContext, build_context
 from assistant.github_read import GitHubReader
 from assistant.issues import IssueClient, IssueUnavailable
@@ -20,7 +20,7 @@ from assistant.lifecycle import (
 )
 from assistant.llm import BedrockClient, RateLimiter, Unavailable, analyze
 from assistant.models import Analysis, KumaEvent
-from assistant.probe import ProbeResult
+from assistant.probe import ProbeResult, probe_allowed
 from assistant.render import (
     analysis_comment,
     append_comment,
@@ -62,9 +62,13 @@ class Deps:
     now: Callable[[], datetime]
 
 
-def _safe_probe(event: KumaEvent, deps: Deps) -> ProbeResult | None:
+def _safe_probe(event: KumaEvent, project: Project, deps: Deps) -> ProbeResult | None:
     # The issue must be written even if the own check of the URL breaks unexpectedly.
     if not event.url:
+        return None
+    # The URL comes from the webhook and the result ends up in a public issue.
+    if not probe_allowed(event.url, project.probe_hosts):
+        log.warning("probe skipped: URL is not on the allowlist of project %s", project.name)
         return None
     try:
         return deps.probe(event.url)
@@ -76,7 +80,7 @@ def _safe_probe(event: KumaEvent, deps: Deps) -> ProbeResult | None:
 def _build_context(
     event: KumaEvent, project, deps: Deps, now: datetime, *, read_github: bool = True
 ) -> IncidentContext:
-    probe = _safe_probe(event, deps)
+    probe = _safe_probe(event, project, deps)
     rule = classify(event, probe)
     reader = deps.reader if project.repos and read_github else None
     return build_context(event, project, probe, rule, reader, now)

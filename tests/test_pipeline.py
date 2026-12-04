@@ -31,8 +31,9 @@ VIDEOFLIX = Project(
     ("o/vps-edge",),
     ("o/vps-edge",),
     True,
+    ("x.example",),
 )
-PORTFOLIO = Project("portfolio", "Portfolio", ("Portfolio",), (), (), False)
+PORTFOLIO = Project("portfolio", "Portfolio", ("Portfolio",), (), (), False, ("x.example",))
 SETTINGS = Settings("s", "r", "i", REPO, "tok", "chat", "eu-north-1", "m", "b")
 PROBE = ProbeResult(502, None, 40, {}, 30, ("1.2.3.4",))
 ANSWER = {
@@ -391,10 +392,35 @@ def test_probe_crash_is_logged_with_traceback(caplog):
         raise RuntimeError("boom")
 
     s.deps.probe = boom
-    assert _safe_probe(_event(), s.deps) is None
+    assert _safe_probe(_event(), VIDEOFLIX, s.deps) is None
     record = next(r for r in caplog.records if "probe failed" in r.getMessage())
     assert record.levelname == "ERROR"
     assert record.exc_info is not None
+
+
+def test_url_outside_the_allowlist_is_not_probed(caplog):
+    for url in (
+        "http://x.example/health",
+        "https://evil.example/health",
+        "https://127.0.0.1/health",
+        "https://localhost:8080/healthz",
+    ):
+        s = Setup(llm=False)
+        handle_event(_event(url=url), s.deps)
+        assert s.probe_calls == [], url
+        body = s.store.calls("POST", "/issues")[0]["body"]
+        assert "- F1: Kuma:" in body and "- F2:" not in body
+        assert "The monitor's URL was not probed." in body
+        assert len(s.telegram) == 1
+    assert "probe skipped" in caplog.text
+    assert "evil.example" not in caplog.text
+
+
+def test_monitor_without_a_project_is_not_probed():
+    s = Setup(llm=False)
+    handle_event(_event("Unlisted monitor"), s.deps)
+    assert s.probe_calls == []
+    assert len(s.store.calls("POST", "/issues")) == 1
 
 
 def test_analyses_run_one_at_a_time():
