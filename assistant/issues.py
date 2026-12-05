@@ -89,6 +89,10 @@ class IssueClient:
     def add_labels(self, number: int, labels: list[str]) -> None:
         self._request("POST", f"/issues/{number}/labels", json={"labels": labels})
 
+    def set_labels(self, number: int, labels: list[str]) -> None:
+        # Replaces the whole label set in one request.
+        self._request("PUT", f"/issues/{number}/labels", json={"labels": labels})
+
     def remove_label(self, number: int, label: str) -> None:
         # 404 means the label is already gone, which is the goal.
         self._request("DELETE", f"/issues/{number}/labels/{quote(label, safe='')}", ok_404=True)

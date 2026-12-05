@@ -76,6 +76,14 @@ def test_add_labels_posts_list():
     assert json.loads(seen[0].content) == {"labels": ["a", "b"]}
 
 
+def test_set_labels_replaces_the_whole_set():
+    seen = []
+    _client(lambda r: (seen.append(r), httpx.Response(200, json=[]))[1]).set_labels(12, ["a", "b"])
+    assert seen[0].method == "PUT"
+    assert seen[0].url.path == "/repos/owner/repo/issues/12/labels"
+    assert json.loads(seen[0].content) == {"labels": ["a", "b"]}
+
+
 def test_remove_label_encodes_and_tolerates_404():
     seen = []
 

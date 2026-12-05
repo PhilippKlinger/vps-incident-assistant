@@ -96,6 +96,8 @@ class Store:
         issue = next(i for i in self.issues if i["number"] == number)
         if path.endswith("/labels") and request.method == "POST":
             issue["labels"] += [{"name": n} for n in body["labels"]]
+        elif path.endswith("/labels") and request.method == "PUT":
+            issue["labels"] = [{"name": n} for n in body["labels"]]
         elif request.method == "DELETE":
             name = path.rsplit("/", 1)[-1]
             issue["labels"] = [x for x in issue["labels"] if x["name"] != name]
@@ -103,6 +105,10 @@ class Store:
 
     def calls(self, method, suffix=""):
         return [b for m, p, b in self.requests if m == method and p.endswith(suffix)]
+
+    def labels(self, number):
+        issue = next(i for i in self.issues if i["number"] == number)
+        return {label["name"] for label in issue["labels"]}
 
 
 def _reader(fail=False) -> GitHubReader:
@@ -305,10 +311,43 @@ def test_pipeline_resolve_no_telegram():
         "Recovered 5 min after the incident started"
         in s.store.calls("POST", "/comments")[0]["body"]
     )
-    assert s.store.calls("POST", "/labels") == [{"labels": ["resolved-pending-review"]}]
-    deletes = [p for m, p, _ in s.store.requests if m == "DELETE"]
-    assert deletes == ["/issues/7/labels/monitor:videoflix-api"]
+    # One request sets the whole label set, the comment follows.
+    assert s.store.calls("PUT", "/labels") == [
+        {"labels": ["incident", "project:videoflix", "resolved-pending-review"]}
+    ]
+    assert [m for m, _, _ in s.store.requests] == ["GET", "PUT", "POST"]
     assert s.telegram == []
+
+
+def _issues_failing_on(s: Setup, method: str, suffix: str) -> IssueClient:
+    def handler(request):
+        if request.method == method and request.url.path.endswith(suffix):
+            return httpx.Response(500)
+        return s.store.handler(request)
+
+    return IssueClient(
+        httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(handler)),
+        REPO,
+    )
+
+
+def test_resolve_with_failing_comment_leaves_the_issue_resolved(caplog):
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "monitor:videoflix-api"])
+    s.deps.issues = _issues_failing_on(s, "POST", "/comments")
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    assert s.store.labels(7) == {"incident", "project:videoflix", "resolved-pending-review"}
+    assert "IssueUnavailable" in caplog.text
+
+
+def test_resolve_with_failing_label_update_changes_nothing(caplog):
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "monitor:videoflix-api"])
+    s.deps.issues = _issues_failing_on(s, "PUT", "/labels")
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    assert s.store.labels(7) == {"incident", "project:videoflix", "monitor:videoflix-api"}
+    assert s.store.calls("POST", "/comments") == []
+    assert "IssueUnavailable" in caplog.text
 
 
 def test_pipeline_ignores_duplicate_down():

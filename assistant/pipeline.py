@@ -120,9 +120,10 @@ def _apply(
         issues.remove_label(number, label)
         issues.comment(number, monitor_up_comment(event.monitor_name))
     elif action is Action.RESOLVE:
-        issues.remove_label(number, label)
+        # One request for the whole label set: a failure between two label requests would
+        # leave the issue open without a monitor label and without "resolved".
+        issues.set_labels(number, sorted((issue.labels - {label}) | {RESOLVED}))
         issues.comment(number, resolved_comment(now - issue.created_at))
-        issues.add_labels(number, [RESOLVED])
     elif action is Action.APPEND:
         # Follow-up comments show only rule and facts; the GitHub read (about 60 requests)
         # would hold the issue lock for nothing.
