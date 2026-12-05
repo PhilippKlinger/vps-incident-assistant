@@ -34,7 +34,6 @@ def _to_issue(item: dict) -> Issue:
         number=item["number"],
         labels=frozenset(label["name"] for label in item["labels"]),
         created_at=_parse_time(item["created_at"]),
-        updated_at=_parse_time(item["updated_at"]),
     )
 
 
@@ -88,6 +87,10 @@ class IssueClient:
 
     def add_labels(self, number: int, labels: list[str]) -> None:
         self._request("POST", f"/issues/{number}/labels", json={"labels": labels})
+
+    def set_labels(self, number: int, labels: list[str]) -> None:
+        # Replaces the whole label set in one request.
+        self._request("PUT", f"/issues/{number}/labels", json={"labels": labels})
 
     def remove_label(self, number: int, label: str) -> None:
         # 404 means the label is already gone, which is the goal.

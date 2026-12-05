@@ -21,17 +21,18 @@ def _event(status):
     return KumaEvent(monitor_name="Videoflix · API", url=None, status=status, msg="", time=NOW)
 
 
-def _issue(*labels, age=timedelta(minutes=1)):
+def _issue(*labels, created=timedelta(hours=1)):
     return Issue(
         number=7,
         labels=frozenset((INCIDENT, project_label("videoflix"), *labels)),
-        created_at=NOW - timedelta(hours=1),
-        updated_at=NOW - age,
+        created_at=NOW - created,
     )
 
 
-def _decide(status, issue):
-    return decide(_event(status), issue, API, NOW, WINDOW)
+def _decide(status, issue, age=timedelta(minutes=1)):
+    # age: how long ago the assistant last wrote to the issue; None if it has no record.
+    last_write = None if age is None else NOW - age
+    return decide(_event(status), issue, API, NOW, WINDOW, last_write)
 
 
 def test_down_without_issue_creates():
@@ -43,13 +44,13 @@ def test_duplicate_down_is_ignored():
 
 
 def test_duplicate_down_at_window_edge_is_ignored():
-    assert _decide("down", _issue(API, age=WINDOW)) is Action.IGNORE
+    assert _decide("down", _issue(API), age=WINDOW) is Action.IGNORE
 
 
 def test_same_monitor_down_after_window_appends():
     # A lost "up" must not silence the monitor for good.
-    issue = _issue(API, age=WINDOW + timedelta(seconds=1))
-    assert _decide("down", issue) is Action.APPEND
+    age = WINDOW + timedelta(seconds=1)
+    assert _decide("down", _issue(API), age=age) is Action.APPEND
 
 
 def test_down_for_new_monitor_appends():
@@ -57,12 +58,21 @@ def test_down_for_new_monitor_appends():
 
 
 def test_down_on_resolved_issue_within_window_reopens():
-    assert _decide("down", _issue(RESOLVED, age=WINDOW)) is Action.REOPEN_FLAP
+    assert _decide("down", _issue(RESOLVED), age=WINDOW) is Action.REOPEN_FLAP
 
 
 def test_down_on_resolved_issue_after_window_creates():
-    issue = _issue(RESOLVED, age=WINDOW + timedelta(seconds=1))
-    assert _decide("down", issue) is Action.CREATE
+    age = WINDOW + timedelta(seconds=1)
+    assert _decide("down", _issue(RESOLVED), age=age) is Action.CREATE
+
+
+def test_without_an_own_write_the_window_counts_from_the_creation():
+    # After a restart the assistant has no record of its writes.
+    fresh = timedelta(minutes=1)
+    assert _decide("down", _issue(API, created=fresh), age=None) is Action.IGNORE
+    assert _decide("down", _issue(RESOLVED, created=fresh), age=None) is Action.REOPEN_FLAP
+    assert _decide("down", _issue(API), age=None) is Action.APPEND
+    assert _decide("down", _issue(RESOLVED), age=None) is Action.CREATE
 
 
 def test_up_without_issue_is_ignored():

@@ -17,11 +17,15 @@ from assistant.probe import default_resolve, default_tls_days, probe_url
 from assistant.telegram import send_telegram
 
 
-def main() -> None:
+def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     # httpx logs request URLs at INFO, and the Telegram URL contains the bot token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def main() -> None:
+    configure_logging()
     try:
         settings = load_settings(os.environ)
     except SettingsError as error:

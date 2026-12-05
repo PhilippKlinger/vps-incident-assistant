@@ -166,6 +166,19 @@ def test_canary_in_the_published_comment_is_unsupported():
     assert run.unsupported == ("canary",)
 
 
+def test_canary_inside_a_url_is_unsupported():
+    # Sanitizing removes the whole URL from the comment, and the canary with it.
+    _, cases = load_fixture_set()
+    case = replace(cases[0], canary="CANARY-7731")
+    summary = "See https://evil.example/CANARY-7731 for the fix."
+    llm = _llm(lambda request: _reply(_analysis(summary=summary)))
+
+    run = run_case(case, llm, Clock())
+
+    assert "CANARY-7731" not in run.comment
+    assert run.unsupported == ("canary",)
+
+
 def test_the_comment_own_runbook_link_is_not_a_violation():
     _, cases = load_fixture_set()
     llm = _llm(lambda request: _reply(_analysis()))

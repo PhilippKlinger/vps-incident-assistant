@@ -2,10 +2,10 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from assistant.config import Config, Settings
+from assistant.config import Config, Project, Settings
 from assistant.context import IncidentContext, build_context
 from assistant.github_read import GitHubReader
 from assistant.issues import IssueClient, IssueUnavailable
@@ -20,7 +20,7 @@ from assistant.lifecycle import (
 )
 from assistant.llm import BedrockClient, RateLimiter, Unavailable, analyze
 from assistant.models import Analysis, KumaEvent
-from assistant.probe import ProbeResult
+from assistant.probe import ProbeResult, probe_allowed
 from assistant.render import (
     analysis_comment,
     append_comment,
@@ -60,11 +60,17 @@ class Deps:
     telegram: Callable[[str], None]
     limiter: RateLimiter
     now: Callable[[], datetime]
+    # Issue number -> time of the assistant's own last write to it, kept in memory only.
+    last_write: dict[int, datetime] = field(default_factory=dict)
 
 
-def _safe_probe(event: KumaEvent, deps: Deps) -> ProbeResult | None:
+def _safe_probe(event: KumaEvent, project: Project, deps: Deps) -> ProbeResult | None:
     # The issue must be written even if the own check of the URL breaks unexpectedly.
     if not event.url:
+        return None
+    # The URL comes from the webhook and the result ends up in a public issue.
+    if not probe_allowed(event.url, project.probe_hosts):
+        log.warning("probe skipped: URL is not on the allowlist of project %s", project.name)
         return None
     try:
         return deps.probe(event.url)
@@ -76,7 +82,7 @@ def _safe_probe(event: KumaEvent, deps: Deps) -> ProbeResult | None:
 def _build_context(
     event: KumaEvent, project, deps: Deps, now: datetime, *, read_github: bool = True
 ) -> IncidentContext:
-    probe = _safe_probe(event, deps)
+    probe = _safe_probe(event, project, deps)
     rule = classify(event, probe)
     reader = deps.reader if project.repos and read_github else None
     return build_context(event, project, probe, rule, reader, now)
@@ -116,9 +122,10 @@ def _apply(
         issues.remove_label(number, label)
         issues.comment(number, monitor_up_comment(event.monitor_name))
     elif action is Action.RESOLVE:
-        issues.remove_label(number, label)
+        # One request for the whole label set: a failure between two label requests would
+        # leave the issue open without a monitor label and without "resolved".
+        issues.set_labels(number, sorted((issue.labels - {label}) | {RESOLVED}))
         issues.comment(number, resolved_comment(now - issue.created_at))
-        issues.add_labels(number, [RESOLVED])
     elif action is Action.APPEND:
         # Follow-up comments show only rule and facts; the GitHub read (about 60 requests)
         # would hold the issue lock for nothing.
@@ -133,6 +140,9 @@ def _apply(
     elif action is Action.CREATE:
         ctx = _build_context(event, project, deps, now)
         return _create(ctx, label, deps)
+    if action is not Action.IGNORE:
+        # Only reached when the writes above succeeded.
+        deps.last_write[number] = now
     return None
 
 
@@ -204,7 +214,9 @@ def handle_event(event: KumaEvent, deps: Deps) -> None:
         with _ISSUE_LOCK:
             issue = deps.issues.find_open(project.name)
             window = timedelta(minutes=config.merge_window_minutes)
-            action = decide(event, issue, monitor_label(event.monitor_name), now, window)
+            last_write = deps.last_write.get(issue.number) if issue else None
+            label = monitor_label(event.monitor_name)
+            action = decide(event, issue, label, now, window, last_write)
             follow_up = _apply(action, event, issue, deps, now)
         number = follow_up.number if follow_up else (issue.number if issue else None)
         _log_step(action, number, started)
