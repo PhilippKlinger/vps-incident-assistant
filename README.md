@@ -83,7 +83,7 @@ The missed threshold only affects the runbook suggestion, which stays a suggesti
 - **Stack:** compose validation, a real start with the hardening checks (non-root, read-only filesystem, dropped capabilities, no published ports), Trivy scan of the images
 - **Security checks:** secret scan (gitleaks), workflow lint (zizmor), CodeQL for Python and the workflows; provenance and SBOM of the published image
 - **Prompt injection:** foreign text goes into the prompt only as marked data, the only tool is the output schema and nothing is executed
-- **Data protection:** the analysis runs in the EU and gets only public data, no personal data
+- **Data protection:** the analysis runs in the EU and gets only data that is already public; commit trailers such as `Signed-off-by` are removed first
 
 All checks are required before a merge.
 
