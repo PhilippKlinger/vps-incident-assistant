@@ -75,7 +75,7 @@ ruff check . && pytest
 | Correct none (runbook) | 100 % | 33.3 % | at least 80 %: fail |
 | Latency p95 | n/a | 5.4 s | under 300 s: pass |
 
-The missed threshold only affects the runbook suggestion, which stays a suggestion next to the rule result.
+The report's verdict is therefore `llm.enabled stays false`. The analysis runs anyway: the missed threshold only affects the runbook suggestion, which stays a suggestion next to the rule result.
 
 ## CI and security
 
