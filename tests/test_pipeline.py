@@ -254,14 +254,56 @@ def test_pipeline_reopen_flap():
     s.store.seed(
         7,
         ["incident", "project:videoflix", "resolved-pending-review"],
-        updated_at=NOW - timedelta(minutes=3),
+        created_at=NOW - timedelta(hours=2),
     )
+    s.deps.last_write[7] = NOW - timedelta(minutes=3)
     handle_event(_event(), s.deps)
     assert "Flapping: down again" in s.store.calls("POST", "/comments")[0]["body"]
     deletes = [p for m, p, _ in s.store.requests if m == "DELETE"]
     assert deletes == ["/issues/7/labels/resolved-pending-review"]
     assert s.store.calls("POST", "/labels") == [{"labels": ["monitor:videoflix-api"]}]
     assert s.telegram == []
+
+
+def test_down_shortly_after_the_own_resolve_is_a_flap():
+    s = Setup()
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "monitor:videoflix-api"],
+        created_at=NOW - timedelta(hours=2),
+    )
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    s.deps.now = lambda: NOW + timedelta(minutes=3)
+    handle_event(_event("Videoflix · API"), s.deps)
+    assert "Flapping: down again" in s.store.calls("POST", "/comments")[1]["body"]
+    assert s.store.calls("POST", "/issues") == []
+
+
+def test_foreign_comment_does_not_pull_a_new_incident_into_the_resolved_issue():
+    s = Setup()
+    # updated_at moves when anyone comments on the public issue.
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "resolved-pending-review"],
+        created_at=NOW - timedelta(hours=2),
+        updated_at=NOW - timedelta(minutes=1),
+    )
+    handle_event(_event(), s.deps)
+    assert len(s.store.calls("POST", "/issues")) == 1
+    assert len(s.telegram) == 1
+
+
+def test_foreign_comment_does_not_hide_a_later_down_of_the_same_monitor():
+    s = Setup()
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "monitor:videoflix-api"],
+        created_at=NOW - timedelta(hours=2),
+        updated_at=NOW - timedelta(minutes=1),
+    )
+    handle_event(_event("Videoflix · API"), s.deps)
+    comments = s.store.calls("POST", "/comments")
+    assert len(comments) == 1 and "Additional alert" in comments[0]["body"]
 
 
 def _counting_reader(calls: list) -> GitHubReader:
@@ -274,14 +316,14 @@ def _counting_reader(calls: list) -> GitHubReader:
 
 
 def test_pipeline_append_and_flap_skip_github_read():
-    for labels, updated in (
-        (["incident", "project:videoflix", "monitor:videoflix-web-app"], None),
-        (["incident", "project:videoflix", "resolved-pending-review"], NOW - timedelta(minutes=3)),
+    for labels in (
+        ["incident", "project:videoflix", "monitor:videoflix-web-app"],
+        ["incident", "project:videoflix", "resolved-pending-review"],
     ):
         s = Setup()
         reads = []
         s.deps.reader = _counting_reader(reads)
-        s.store.seed(7, labels, updated_at=updated)
+        s.store.seed(7, labels)
         handle_event(_event(), s.deps)
         assert len(s.store.calls("POST", "/comments")) == 1
         assert reads == []
@@ -364,8 +406,8 @@ def test_pipeline_appends_same_monitor_down_after_window():
         7,
         ["incident", "project:videoflix", "monitor:videoflix-api"],
         created_at=NOW - timedelta(hours=2),
-        updated_at=NOW - timedelta(minutes=11),
     )
+    s.deps.last_write[7] = NOW - timedelta(minutes=11)
     handle_event(_event("Videoflix · API"), s.deps)
     assert "Additional alert" in s.store.calls("POST", "/comments")[0]["body"]
     assert s.store.calls("POST", "/issues") == []

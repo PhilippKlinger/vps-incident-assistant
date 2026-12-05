@@ -34,7 +34,6 @@ def _to_issue(item: dict) -> Issue:
         number=item["number"],
         labels=frozenset(label["name"] for label in item["labels"]),
         created_at=_parse_time(item["created_at"]),
-        updated_at=_parse_time(item["updated_at"]),
     )
 
 

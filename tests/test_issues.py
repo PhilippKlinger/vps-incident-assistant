@@ -37,7 +37,6 @@ def test_find_open_queries_labels():
     assert issue.number == 12
     assert issue.labels == frozenset({"incident", "monitor:videoflix-api"})
     assert issue.created_at == datetime(2026, 11, 10, 11, 0, tzinfo=UTC)
-    assert issue.updated_at == datetime(2026, 11, 10, 11, 30, tzinfo=UTC)
 
 
 def test_find_open_returns_none_when_empty():
