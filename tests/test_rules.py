@@ -109,4 +109,10 @@ def test_classify_unknown():
 def test_classify_without_probe_is_unknown():
     result = classify(_event(url=None), None)
     assert (result.category, result.severity) == (Category.unknown, Severity.high)
-    assert result.reason.endswith(".")
+    assert result.reason == "The monitor has no URL, so no probe was run."
+
+
+def test_classify_with_url_but_without_probe_does_not_claim_a_missing_url():
+    result = classify(_event(), None)
+    assert (result.category, result.severity) == (Category.unknown, Severity.high)
+    assert result.reason == "The monitor's URL was not probed."

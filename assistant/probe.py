@@ -53,6 +53,16 @@ class ProbeResult:
         return texts
 
 
+def probe_allowed(url: str, hosts: tuple[str, ...]) -> bool:
+    """The URL comes from the webhook: only https, a listed host and the default port."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and parsed.hostname in hosts and port in (None, 443)
+
+
 def probe_url(
     url: str,
     *,

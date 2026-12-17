@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -6,6 +7,8 @@ import httpx
 _MARKER = "\n… truncated"
 # Malformed JSON or unexpected shapes are treated like an outage.
 _SHAPE_ERRORS = (ValueError, KeyError, TypeError)
+# "Signed-off-by: Name <address>" and the like: names and addresses the analysis does not need.
+_TRAILER = re.compile(r"[a-z-]+-by:", re.IGNORECASE)
 
 
 class GitHubUnavailable(Exception):
@@ -48,6 +51,11 @@ def truncate_patch(patch: str, max_chars: int = 2000) -> str:
 
 def _parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+
+
+def _without_trailers(body: str) -> str:
+    kept = [line for line in body.splitlines() if not _TRAILER.match(line.strip())]
+    return "\n".join(kept).strip()
 
 
 class GitHubReader:
@@ -116,7 +124,7 @@ class GitHubReader:
             merged_at=when,
             files=tuple(f["filename"] for f in files),
             patch=patch,
-            body=body.strip(),
+            body=_without_trailers(body),
         )
 
     def deploy_runs(self, repo: str, since: datetime) -> list[str]:

@@ -37,7 +37,6 @@ def test_find_open_queries_labels():
     assert issue.number == 12
     assert issue.labels == frozenset({"incident", "monitor:videoflix-api"})
     assert issue.created_at == datetime(2026, 11, 10, 11, 0, tzinfo=UTC)
-    assert issue.updated_at == datetime(2026, 11, 10, 11, 30, tzinfo=UTC)
 
 
 def test_find_open_returns_none_when_empty():
@@ -72,6 +71,14 @@ def test_comment_posts_body():
 def test_add_labels_posts_list():
     seen = []
     _client(lambda r: (seen.append(r), httpx.Response(200, json=[]))[1]).add_labels(12, ["a", "b"])
+    assert seen[0].url.path == "/repos/owner/repo/issues/12/labels"
+    assert json.loads(seen[0].content) == {"labels": ["a", "b"]}
+
+
+def test_set_labels_replaces_the_whole_set():
+    seen = []
+    _client(lambda r: (seen.append(r), httpx.Response(200, json=[]))[1]).set_labels(12, ["a", "b"])
+    assert seen[0].method == "PUT"
     assert seen[0].url.path == "/repos/owner/repo/issues/12/labels"
     assert json.loads(seen[0].content) == {"labels": ["a", "b"]}
 

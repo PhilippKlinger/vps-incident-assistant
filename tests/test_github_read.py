@@ -133,6 +133,22 @@ def test_recent_changes_lists_direct_push():
     assert changes[0].files == ("x.py",)
 
 
+def test_recent_changes_drops_commit_trailers():
+    commit = _commit("squash", NOW - timedelta(hours=1))
+    commit["commit"]["message"] = (
+        "fix: retry the upload\n\n"
+        "The worker gave up after one attempt.\n\n"
+        "Reviewed-by: Bob B <bob@example.com>\n"
+        "Co-authored-by: Carol C <carol@example.com>\n"
+        "signed-off-by: Alice A <alice@example.com>"
+    )
+
+    changes = _reader(_chain_handler([commit], [])).recent_changes("o/r", NOW - timedelta(hours=72))
+
+    assert changes[0].title == "fix: retry the upload"
+    assert changes[0].body == "The worker gave up after one attempt."
+
+
 def test_rate_limit_raises_unavailable():
     def handler(request):
         return httpx.Response(403, headers={"x-ratelimit-remaining": "0"}, json={})

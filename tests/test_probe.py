@@ -2,7 +2,9 @@ import ssl
 
 import httpx
 
-from assistant.probe import ProbeResult, probe_url, tls_context
+from assistant.probe import ProbeResult, probe_allowed, probe_url, tls_context
+
+HOSTS = ("app.example.com",)
 
 
 def _client(handler) -> httpx.Client:
@@ -87,6 +89,48 @@ def test_probe_tls_days_failure_is_none():
 
     assert result.status_code == 200
     assert result.tls_days_left is None
+
+
+def test_probe_allowed_for_https_on_a_listed_host():
+    assert probe_allowed("https://app.example.com/health", HOSTS)
+    assert probe_allowed("HTTPS://App.Example.com:443/", HOSTS)
+
+
+def test_probe_not_allowed_for_http():
+    assert not probe_allowed("http://app.example.com/health", HOSTS)
+
+
+def test_probe_not_allowed_for_a_foreign_host():
+    for url in (
+        "https://evil.example/health",
+        "https://app.example.com.evil.example/",
+        "https://app.example.com@evil.example/",
+        "https://evil.example/?next=https://app.example.com/",
+    ):
+        assert not probe_allowed(url, HOSTS), url
+
+
+def test_probe_not_allowed_for_internal_addresses():
+    for url in (
+        "https://localhost/",
+        "https://127.0.0.1/",
+        "https://[::1]/",
+        "https://10.0.0.5/",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://incident-assistant:8080/healthz",
+    ):
+        assert not probe_allowed(url, HOSTS), url
+
+
+def test_probe_not_allowed_on_another_port():
+    assert not probe_allowed("https://app.example.com:8443/", HOSTS)
+    assert not probe_allowed("https://app.example.com:99999/", HOSTS)
+
+
+def test_probe_not_allowed_without_a_list_or_a_valid_url():
+    assert not probe_allowed("https://app.example.com/", ())
+    assert not probe_allowed("https://[::1", HOSTS)
+    assert not probe_allowed("app.example.com", HOSTS)
 
 
 def test_tls_context_requires_tls_1_2_and_verified_certificates():

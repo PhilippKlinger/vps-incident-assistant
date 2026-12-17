@@ -29,6 +29,8 @@ class Project:
     repos: tuple[str, ...]
     runbook_repos: tuple[str, ...]
     llm: bool
+    # Hosts the probe may fetch for this project; without an entry nothing is probed.
+    probe_hosts: tuple[str, ...] = ()
 
 
 UNKNOWN_PROJECT = Project("unknown", "unknown", (), (), (), False)
@@ -59,6 +61,7 @@ def load_config(path: Path) -> Config:
             repos=tuple(entry.get("repos", ())),
             runbook_repos=tuple(entry.get("runbook_repos", ())),
             llm=entry["llm"],
+            probe_hosts=tuple(entry.get("probe_hosts", ())),
         )
         for entry in data["projects"]
     )

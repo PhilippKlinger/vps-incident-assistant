@@ -31,8 +31,9 @@ VIDEOFLIX = Project(
     ("o/vps-edge",),
     ("o/vps-edge",),
     True,
+    ("x.example",),
 )
-PORTFOLIO = Project("portfolio", "Portfolio", ("Portfolio",), (), (), False)
+PORTFOLIO = Project("portfolio", "Portfolio", ("Portfolio",), (), (), False, ("x.example",))
 SETTINGS = Settings("s", "r", "i", REPO, "tok", "chat", "eu-north-1", "m", "b")
 PROBE = ProbeResult(502, None, 40, {}, 30, ("1.2.3.4",))
 ANSWER = {
@@ -95,6 +96,8 @@ class Store:
         issue = next(i for i in self.issues if i["number"] == number)
         if path.endswith("/labels") and request.method == "POST":
             issue["labels"] += [{"name": n} for n in body["labels"]]
+        elif path.endswith("/labels") and request.method == "PUT":
+            issue["labels"] = [{"name": n} for n in body["labels"]]
         elif request.method == "DELETE":
             name = path.rsplit("/", 1)[-1]
             issue["labels"] = [x for x in issue["labels"] if x["name"] != name]
@@ -102,6 +105,10 @@ class Store:
 
     def calls(self, method, suffix=""):
         return [b for m, p, b in self.requests if m == method and p.endswith(suffix)]
+
+    def labels(self, number):
+        issue = next(i for i in self.issues if i["number"] == number)
+        return {label["name"] for label in issue["labels"]}
 
 
 def _reader(fail=False) -> GitHubReader:
@@ -247,14 +254,56 @@ def test_pipeline_reopen_flap():
     s.store.seed(
         7,
         ["incident", "project:videoflix", "resolved-pending-review"],
-        updated_at=NOW - timedelta(minutes=3),
+        created_at=NOW - timedelta(hours=2),
     )
+    s.deps.last_write[7] = NOW - timedelta(minutes=3)
     handle_event(_event(), s.deps)
     assert "Flapping: down again" in s.store.calls("POST", "/comments")[0]["body"]
     deletes = [p for m, p, _ in s.store.requests if m == "DELETE"]
     assert deletes == ["/issues/7/labels/resolved-pending-review"]
     assert s.store.calls("POST", "/labels") == [{"labels": ["monitor:videoflix-api"]}]
     assert s.telegram == []
+
+
+def test_down_shortly_after_the_own_resolve_is_a_flap():
+    s = Setup()
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "monitor:videoflix-api"],
+        created_at=NOW - timedelta(hours=2),
+    )
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    s.deps.now = lambda: NOW + timedelta(minutes=3)
+    handle_event(_event("Videoflix · API"), s.deps)
+    assert "Flapping: down again" in s.store.calls("POST", "/comments")[1]["body"]
+    assert s.store.calls("POST", "/issues") == []
+
+
+def test_foreign_comment_does_not_pull_a_new_incident_into_the_resolved_issue():
+    s = Setup()
+    # updated_at moves when anyone comments on the public issue.
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "resolved-pending-review"],
+        created_at=NOW - timedelta(hours=2),
+        updated_at=NOW - timedelta(minutes=1),
+    )
+    handle_event(_event(), s.deps)
+    assert len(s.store.calls("POST", "/issues")) == 1
+    assert len(s.telegram) == 1
+
+
+def test_foreign_comment_does_not_hide_a_later_down_of_the_same_monitor():
+    s = Setup()
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "monitor:videoflix-api"],
+        created_at=NOW - timedelta(hours=2),
+        updated_at=NOW - timedelta(minutes=1),
+    )
+    handle_event(_event("Videoflix · API"), s.deps)
+    comments = s.store.calls("POST", "/comments")
+    assert len(comments) == 1 and "Additional alert" in comments[0]["body"]
 
 
 def _counting_reader(calls: list) -> GitHubReader:
@@ -267,14 +316,14 @@ def _counting_reader(calls: list) -> GitHubReader:
 
 
 def test_pipeline_append_and_flap_skip_github_read():
-    for labels, updated in (
-        (["incident", "project:videoflix", "monitor:videoflix-web-app"], None),
-        (["incident", "project:videoflix", "resolved-pending-review"], NOW - timedelta(minutes=3)),
+    for labels in (
+        ["incident", "project:videoflix", "monitor:videoflix-web-app"],
+        ["incident", "project:videoflix", "resolved-pending-review"],
     ):
         s = Setup()
         reads = []
         s.deps.reader = _counting_reader(reads)
-        s.store.seed(7, labels, updated_at=updated)
+        s.store.seed(7, labels)
         handle_event(_event(), s.deps)
         assert len(s.store.calls("POST", "/comments")) == 1
         assert reads == []
@@ -304,10 +353,43 @@ def test_pipeline_resolve_no_telegram():
         "Recovered 5 min after the incident started"
         in s.store.calls("POST", "/comments")[0]["body"]
     )
-    assert s.store.calls("POST", "/labels") == [{"labels": ["resolved-pending-review"]}]
-    deletes = [p for m, p, _ in s.store.requests if m == "DELETE"]
-    assert deletes == ["/issues/7/labels/monitor:videoflix-api"]
+    # One request sets the whole label set, the comment follows.
+    assert s.store.calls("PUT", "/labels") == [
+        {"labels": ["incident", "project:videoflix", "resolved-pending-review"]}
+    ]
+    assert [m for m, _, _ in s.store.requests] == ["GET", "PUT", "POST"]
     assert s.telegram == []
+
+
+def _issues_failing_on(s: Setup, method: str, suffix: str) -> IssueClient:
+    def handler(request):
+        if request.method == method and request.url.path.endswith(suffix):
+            return httpx.Response(500)
+        return s.store.handler(request)
+
+    return IssueClient(
+        httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(handler)),
+        REPO,
+    )
+
+
+def test_resolve_with_failing_comment_leaves_the_issue_resolved(caplog):
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "monitor:videoflix-api"])
+    s.deps.issues = _issues_failing_on(s, "POST", "/comments")
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    assert s.store.labels(7) == {"incident", "project:videoflix", "resolved-pending-review"}
+    assert "IssueUnavailable" in caplog.text
+
+
+def test_resolve_with_failing_label_update_changes_nothing(caplog):
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "monitor:videoflix-api"])
+    s.deps.issues = _issues_failing_on(s, "PUT", "/labels")
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    assert s.store.labels(7) == {"incident", "project:videoflix", "monitor:videoflix-api"}
+    assert s.store.calls("POST", "/comments") == []
+    assert "IssueUnavailable" in caplog.text
 
 
 def test_pipeline_ignores_duplicate_down():
@@ -324,8 +406,8 @@ def test_pipeline_appends_same_monitor_down_after_window():
         7,
         ["incident", "project:videoflix", "monitor:videoflix-api"],
         created_at=NOW - timedelta(hours=2),
-        updated_at=NOW - timedelta(minutes=11),
     )
+    s.deps.last_write[7] = NOW - timedelta(minutes=11)
     handle_event(_event("Videoflix · API"), s.deps)
     assert "Additional alert" in s.store.calls("POST", "/comments")[0]["body"]
     assert s.store.calls("POST", "/issues") == []
@@ -391,10 +473,35 @@ def test_probe_crash_is_logged_with_traceback(caplog):
         raise RuntimeError("boom")
 
     s.deps.probe = boom
-    assert _safe_probe(_event(), s.deps) is None
+    assert _safe_probe(_event(), VIDEOFLIX, s.deps) is None
     record = next(r for r in caplog.records if "probe failed" in r.getMessage())
     assert record.levelname == "ERROR"
     assert record.exc_info is not None
+
+
+def test_url_outside_the_allowlist_is_not_probed(caplog):
+    for url in (
+        "http://x.example/health",
+        "https://evil.example/health",
+        "https://127.0.0.1/health",
+        "https://localhost:8080/healthz",
+    ):
+        s = Setup(llm=False)
+        handle_event(_event(url=url), s.deps)
+        assert s.probe_calls == [], url
+        body = s.store.calls("POST", "/issues")[0]["body"]
+        assert "- F1: Kuma:" in body and "- F2:" not in body
+        assert "The monitor's URL was not probed." in body
+        assert len(s.telegram) == 1
+    assert "probe skipped" in caplog.text
+    assert "evil.example" not in caplog.text
+
+
+def test_monitor_without_a_project_is_not_probed():
+    s = Setup(llm=False)
+    handle_event(_event("Unlisted monitor"), s.deps)
+    assert s.probe_calls == []
+    assert len(s.store.calls("POST", "/issues")) == 1
 
 
 def test_analyses_run_one_at_a_time():
