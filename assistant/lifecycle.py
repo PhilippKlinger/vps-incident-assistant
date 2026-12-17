@@ -26,7 +26,6 @@ class Issue:
     number: int
     labels: frozenset[str]
     created_at: datetime
-    updated_at: datetime
 
 
 def project_label(name: str) -> str:
@@ -44,21 +43,31 @@ def decide(
     monitor_label: str,
     now: datetime,
     window: timedelta,
+    last_write: datetime | None,
 ) -> Action:
     if event.status == "down":
-        return _decide_down(issue, monitor_label, now, window)
+        return _decide_down(issue, monitor_label, now, window, last_write)
     return _decide_up(issue, monitor_label)
 
 
-def _decide_down(issue: Issue | None, label: str, now: datetime, window: timedelta) -> Action:
+def _decide_down(
+    issue: Issue | None,
+    label: str,
+    now: datetime,
+    window: timedelta,
+    last_write: datetime | None,
+) -> Action:
     if issue is None:
         return Action.CREATE
+    # The window counts from the assistant's own last write to the issue, or from the
+    # creation if it has no record. GitHub's updated_at also moves with foreign comments.
+    recent = now - (last_write or issue.created_at) <= window
     if RESOLVED in issue.labels:
         # A quick flap goes back into the same issue; later it is a new incident.
-        return Action.REOPEN_FLAP if now - issue.updated_at <= window else Action.CREATE
+        return Action.REOPEN_FLAP if recent else Action.CREATE
     # Kuma may deliver the same down event twice. Later downs of that monitor are added,
     # so a lost "up" does not silence the monitor until a human closes the issue.
-    duplicate = label in issue.labels and now - issue.updated_at <= window
+    duplicate = label in issue.labels and recent
     return Action.IGNORE if duplicate else Action.APPEND
 
 

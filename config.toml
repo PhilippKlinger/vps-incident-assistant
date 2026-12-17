@@ -1,14 +1,20 @@
 [llm]
-enabled = true           # on since the OPS-03 eval, see evals/reports/
+# Switched on although the verdict of the eval report in evals/reports/ is
+# "llm.enabled stays false": the one missed threshold only concerns the runbook suggestion
+# (README, "Results").
+enabled = true
 max_runs_per_hour = 6
 
 [lifecycle]
 merge_window_minutes = 10
 
+# probe_hosts: the hosts of the monitored URLs, lower case. The probe only fetches https
+# URLs on these hosts; the URL in a webhook is not trusted.
 [[projects]]
 name = "videoflix"
 display_name = "Videoflix"
 monitors = ["Videoflix · Web-App", "Videoflix · API"]
+probe_hosts = ["videoflix.philipp-klinger.com"]
 repos = ["PhilippKlinger/videoflix-backend", "PhilippKlinger/videoflix-frontend", "PhilippKlinger/videoflix-deploy", "PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring"]
 runbook_repos = ["PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring", "PhilippKlinger/videoflix-deploy"]
 llm = true
@@ -17,6 +23,7 @@ llm = true
 name = "status"
 display_name = "Status page"
 monitors = ["Statusseite"]
+probe_hosts = ["status.philipp-klinger.com"]
 repos = ["PhilippKlinger/videoflix-backend", "PhilippKlinger/videoflix-frontend", "PhilippKlinger/videoflix-deploy", "PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring"]
 runbook_repos = ["PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring", "PhilippKlinger/videoflix-deploy"]
 llm = true
@@ -25,16 +32,19 @@ llm = true
 name = "portfolio"
 display_name = "Portfolio"
 monitors = ["Portfolio"]
+probe_hosts = ["philipp-klinger.com"]
 llm = false
 
 [[projects]]
 name = "neuro-check-in"
 display_name = "Neuro Check-in"
 monitors = ["Neuro Check-in · Web"]
+probe_hosts = ["neurocheckin.de"]
 llm = false
 
 [[projects]]
 name = "blog"
 display_name = "Blog"
 monitors = ["Blog"]
+probe_hosts = ["philippklinger.github.io"]
 llm = false

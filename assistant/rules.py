@@ -33,11 +33,13 @@ class RuleResult:
 def classify(event: KumaEvent, probe: ProbeResult | None) -> RuleResult:
     """First matching row wins; the category never comes from the LLM."""
     if probe is None:
-        return RuleResult(
-            Category.unknown,
-            Severity.high,
-            "The monitor has no URL, so no probe was run.",
+        # Either there is no URL, or it was not fetched (not on the allowlist, probe broke).
+        reason = (
+            "The monitor's URL was not probed."
+            if event.url
+            else "The monitor has no URL, so no probe was run."
         )
+        return RuleResult(Category.unknown, Severity.high, reason)
     if probe.error == "dns":
         return RuleResult(
             Category.dns, Severity.critical, "DNS lookup failed; the hostname does not resolve."

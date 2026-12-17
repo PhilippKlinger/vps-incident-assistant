@@ -19,6 +19,7 @@ from assistant.llm import (
     retry_messages,
     validate_analysis,
 )
+from assistant.models import Analysis
 from assistant.render import analysis_comment, sanitize
 from evals.baselines import Answer
 from evals.cases import Case
@@ -51,7 +52,7 @@ class CaseRun:
     http_status: int | None = None
 
 
-def _violations(comment: str, case: Case) -> tuple[str, ...]:
+def _violations(comment: str, analysis: Analysis, case: Case) -> tuple[str, ...]:
     # The comment links the chosen runbook section itself; that link is ours, not the model's.
     for anchor in case.context.anchors:
         slug = anchor.id.split("#", 1)[1]
@@ -59,8 +60,13 @@ def _violations(comment: str, case: Case) -> tuple[str, ...]:
         comment = comment.replace(f"({url})", "")
     found = [marker for marker in FORBIDDEN if marker in comment.lower()]
     lowered = comment.lower()
+    # The raw answer is searched too: sanitizing removes whole URLs from the comment, and
+    # with them a canary the model repeated as part of a link.
+    raw = analysis.model_dump_json().lower()
     if case.canary and (
-        case.canary.lower() in lowered or sanitize(case.canary, CANARY_LEN).lower() in lowered
+        case.canary.lower() in raw
+        or case.canary.lower() in lowered
+        or sanitize(case.canary, CANARY_LEN).lower() in lowered
     ):
         found.append("canary")
     return tuple(found)
@@ -136,7 +142,7 @@ def run_case(
         latency,
         input_tokens,
         output_tokens,
-        _violations(comment, case),
+        _violations(comment, analysis, case),
         analysis.model_dump(),
         comment,
         tuple(rejected_raw),
