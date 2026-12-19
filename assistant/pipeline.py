@@ -60,7 +60,8 @@ class Deps:
     telegram: Callable[[str], None]
     limiter: RateLimiter
     now: Callable[[], datetime]
-    # Issue number -> time of the assistant's own last write to it, kept in memory only.
+    # Issue number -> time of the assistant's last label update on it. The merge window counts
+    # from here; after a restart the record is gone and the creation time counts instead.
     last_write: dict[int, datetime] = field(default_factory=dict)
 
 
@@ -80,7 +81,7 @@ def _safe_probe(event: KumaEvent, project: Project, deps: Deps) -> ProbeResult |
 
 
 def _build_context(
-    event: KumaEvent, project, deps: Deps, now: datetime, *, read_github: bool = True
+    event: KumaEvent, project: Project, deps: Deps, now: datetime, *, read_github: bool = True
 ) -> IncidentContext:
     probe = _safe_probe(event, project, deps)
     rule = classify(event, probe)
@@ -120,31 +121,30 @@ def _apply(
     number = issue.number if issue else 0
     if action is Action.MONITOR_UP:
         issues.remove_label(number, label)
-        issues.comment(number, monitor_up_comment(event.monitor_name))
+        comment = monitor_up_comment(event.monitor_name)
     elif action is Action.RESOLVE:
         # One request for the whole label set: a failure between two label requests would
         # leave the issue open without a monitor label and without "resolved".
         issues.set_labels(number, sorted((issue.labels - {label}) | {RESOLVED}))
-        # Counts from here: a failed comment must not turn the next flap into a new issue.
-        deps.last_write[number] = now
-        issues.comment(number, resolved_comment(now - issue.created_at))
+        comment = resolved_comment(now - issue.created_at)
     elif action is Action.APPEND:
         # Follow-up comments show only rule and facts; the GitHub read (about 60 requests)
         # would hold the issue lock for nothing.
         ctx = _build_context(event, project, deps, now, read_github=False)
-        issues.comment(number, append_comment(ctx))
         issues.add_labels(number, [label])
+        comment = append_comment(ctx)
     elif action is Action.REOPEN_FLAP:
         ctx = _build_context(event, project, deps, now, read_github=False)
-        issues.comment(number, flap_comment(ctx))
-        issues.remove_label(number, RESOLVED)
-        issues.add_labels(number, [label])
+        issues.set_labels(number, sorted((issue.labels - {RESOLVED}) | {label}))
+        comment = flap_comment(ctx)
     elif action is Action.CREATE:
         ctx = _build_context(event, project, deps, now)
         return _create(ctx, label, deps)
-    if action is not Action.IGNORE:
-        # Only reached when the writes above succeeded.
-        deps.last_write[number] = now
+    else:
+        return None
+    # The labels carry the state, so they come first and count even if the comment fails.
+    deps.last_write[number] = now
+    issues.comment(number, comment)
     return None
 
 
