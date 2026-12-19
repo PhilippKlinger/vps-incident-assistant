@@ -140,6 +140,15 @@ def test_probe_not_allowed_on_another_port():
     assert not probe_allowed("https://app.example.com:99999/", HOSTS)
 
 
+def test_probe_not_allowed_with_credentials_in_the_url():
+    for url in (
+        "https://user:secret@app.example.com/health",
+        "https://user@app.example.com/health",
+        "https://@app.example.com/health",
+    ):
+        assert not probe_allowed(url, HOSTS), url
+
+
 def test_probe_not_allowed_without_a_list_or_a_valid_url():
     assert not probe_allowed("https://app.example.com/", ())
     assert not probe_allowed("https://[::1", HOSTS)

@@ -259,10 +259,35 @@ def test_pipeline_reopen_flap():
     s.deps.last_write[7] = NOW - timedelta(minutes=3)
     handle_event(_event(), s.deps)
     assert "Flapping: down again" in s.store.calls("POST", "/comments")[0]["body"]
-    deletes = [p for m, p, _ in s.store.requests if m == "DELETE"]
-    assert deletes == ["/issues/7/labels/resolved-pending-review"]
-    assert s.store.calls("POST", "/labels") == [{"labels": ["monitor:videoflix-api"]}]
+    # One request for both labels: the issue is never open without either of them.
+    assert [m for m, _, _ in s.store.requests] == ["GET", "PUT", "POST"]
+    assert s.store.labels(7) == {"incident", "project:videoflix", "monitor:videoflix-api"}
     assert s.telegram == []
+
+
+def _fail_comments(s):
+    def failing(number, body):
+        raise IssueUnavailable("GitHub request failed: HTTP 500")
+
+    s.deps.issues.comment = failing
+
+
+def test_flap_with_a_failed_comment_still_reopens_the_issue():
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "resolved-pending-review"])
+    _fail_comments(s)
+    handle_event(_event(), s.deps)
+    assert s.store.labels(7) == {"incident", "project:videoflix", "monitor:videoflix-api"}
+    assert s.deps.last_write[7] == NOW
+
+
+def test_append_with_a_failed_comment_still_records_the_monitor():
+    s = Setup()
+    s.store.seed(7, ["incident", "project:videoflix", "monitor:videoflix-web-app"])
+    _fail_comments(s)
+    handle_event(_event("Videoflix · API"), s.deps)
+    assert "monitor:videoflix-api" in s.store.labels(7)
+    assert s.deps.last_write[7] == NOW
 
 
 def test_down_shortly_after_the_own_resolve_is_a_flap():
@@ -287,11 +312,7 @@ def test_down_after_a_resolve_with_a_failed_comment_is_still_a_flap():
         created_at=NOW - timedelta(hours=2),
     )
     comment = s.deps.issues.comment
-
-    def failing(number, body):
-        raise IssueUnavailable("GitHub request failed: HTTP 500")
-
-    s.deps.issues.comment = failing
+    _fail_comments(s)
     handle_event(_event("Videoflix · API", "up"), s.deps)
     s.deps.issues.comment = comment
     s.deps.now = lambda: NOW + timedelta(minutes=3)
