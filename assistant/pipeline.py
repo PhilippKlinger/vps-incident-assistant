@@ -125,6 +125,8 @@ def _apply(
         # One request for the whole label set: a failure between two label requests would
         # leave the issue open without a monitor label and without "resolved".
         issues.set_labels(number, sorted((issue.labels - {label}) | {RESOLVED}))
+        # Counts from here: a failed comment must not turn the next flap into a new issue.
+        deps.last_write[number] = now
         issues.comment(number, resolved_comment(now - issue.created_at))
     elif action is Action.APPEND:
         # Follow-up comments show only rule and facts; the GitHub read (about 60 requests)
