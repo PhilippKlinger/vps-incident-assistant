@@ -34,6 +34,19 @@ def test_probe_502():
     assert result.addresses == ("203.0.113.7",)
 
 
+def test_probe_does_not_follow_a_redirect_to_a_foreign_host():
+    requested = []
+
+    def handler(request):
+        requested.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "https://evil.example/"})
+
+    result = _probe(handler)
+
+    assert result.status_code == 302
+    assert requested == ["https://app.example.com/health"]
+
+
 def test_probe_connection_refused():
     def handler(request):
         raise httpx.ConnectError("connection refused")

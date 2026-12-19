@@ -7,7 +7,7 @@ import httpx
 
 from assistant.config import Config, Project, Settings
 from assistant.github_read import GitHubReader
-from assistant.issues import IssueClient
+from assistant.issues import IssueClient, IssueUnavailable
 from assistant.llm import BedrockClient, RateLimiter
 from assistant.models import KumaEvent
 from assistant.pipeline import (
@@ -276,6 +276,27 @@ def test_down_shortly_after_the_own_resolve_is_a_flap():
     s.deps.now = lambda: NOW + timedelta(minutes=3)
     handle_event(_event("Videoflix · API"), s.deps)
     assert "Flapping: down again" in s.store.calls("POST", "/comments")[1]["body"]
+    assert s.store.calls("POST", "/issues") == []
+
+
+def test_down_after_a_resolve_with_a_failed_comment_is_still_a_flap():
+    s = Setup()
+    s.store.seed(
+        7,
+        ["incident", "project:videoflix", "monitor:videoflix-api"],
+        created_at=NOW - timedelta(hours=2),
+    )
+    comment = s.deps.issues.comment
+
+    def failing(number, body):
+        raise IssueUnavailable("GitHub request failed: HTTP 500")
+
+    s.deps.issues.comment = failing
+    handle_event(_event("Videoflix · API", "up"), s.deps)
+    s.deps.issues.comment = comment
+    s.deps.now = lambda: NOW + timedelta(minutes=3)
+    handle_event(_event("Videoflix · API"), s.deps)
+    assert "Flapping: down again" in s.store.calls("POST", "/comments")[0]["body"]
     assert s.store.calls("POST", "/issues") == []
 
 
