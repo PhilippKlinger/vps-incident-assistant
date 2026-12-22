@@ -16,8 +16,9 @@ from assistant.llm import (
     _BadResponse,
     analysis_schema,
     build_messages,
+    check_reply,
+    rate_limit_pause,
     retry_messages,
-    validate_analysis,
 )
 from assistant.models import Analysis
 from assistant.render import analysis_comment, sanitize
@@ -76,6 +77,7 @@ def run_case(
     case: Case,
     llm: BedrockClient,
     clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> CaseRun:
     # Mirrors assistant.llm.analyze, but records the first attempt and the tokens used.
     messages = build_messages(case.context, secrets.token_hex(8))
@@ -95,7 +97,7 @@ def run_case(
                 reply = llm.chat(request, schema)
                 input_tokens += reply.input_tokens
                 output_tokens += reply.output_tokens
-                analysis = validate_analysis(reply.text, case.context)
+                analysis = check_reply(reply, case.context)
                 outcome = "valid"
             except httpx.TimeoutException:
                 reason = "model timed out"
@@ -106,10 +108,14 @@ def run_case(
                 outcome = "unreachable"
                 is_http = isinstance(error, httpx.HTTPStatusError)
                 http_status = error.response.status_code if is_http else None
+                pause = rate_limit_pause(error)
+                if pause and attempt + 1 < ATTEMPTS:
+                    sleep(pause)
             except AnalysisRejected as error:
                 reason = "invalid response"
                 rejection = outcome = error.reason
-                rejected_raw.append(reply.text[:RAW_KEEP])
+                if reply.text:
+                    rejected_raw.append(reply.text[:RAW_KEEP])
                 request = retry_messages(messages)
             if attempt == 0:
                 first = outcome

@@ -264,9 +264,8 @@ def test_analyze_timeout_unavailable():
 
 @pytest.mark.parametrize("status", [400, 403, 429, 500, 503])
 def test_analyze_http_error_unavailable(status):
-    assert analyze(_ctx(), _client(lambda r: httpx.Response(status))) == Unavailable(
-        "model unreachable"
-    )
+    client = _client(lambda r: httpx.Response(status))
+    assert analyze(_ctx(), client, sleep=lambda s: None) == Unavailable("model unreachable")
 
 
 def test_http_error_log_has_the_status_but_not_the_token(caplog):
@@ -290,19 +289,89 @@ def test_analyze_missing_content_unavailable():
     assert analyze(_ctx(), client) == Unavailable("model unreachable")
 
 
-def test_analyze_other_stop_reason_unavailable():
-    client = _client(lambda r: _converse(stop="max_tokens"))
-    assert analyze(_ctx(), client) == Unavailable("model unreachable")
+@pytest.mark.parametrize(
+    ("reply", "code"),
+    [
+        ({"stop": "max_tokens"}, "max_tokens"),
+        ({"stop": "end_turn"}, "no_tool_call"),
+        ({"name": "other_tool"}, "no_tool_call"),
+        ({"tool_input": ["not", "an", "object"]}, "schema"),
+    ],
+)
+def test_answer_without_usable_tool_call_is_rejected_not_unreachable(caplog, reply, code):
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["messages"][0]["content"][0]["text"])
+        return _converse(**reply)
+
+    assert analyze(_ctx(), _client(handler)) == Unavailable("invalid response")
+    assert f"AnalysisRejected: {code}" in caplog.text
+    assert seen[1].endswith(RETRY_NOTE)
 
 
-def test_analyze_without_tool_use_unavailable():
-    client = _client(lambda r: _converse(name="other_tool"))
-    assert analyze(_ctx(), client) == Unavailable("model unreachable")
+def test_answer_without_tool_call_still_reports_its_tokens():
+    messages = build_messages(_ctx(), "abc")
+
+    reply = _client(lambda r: _converse(stop="max_tokens")).chat(messages, {})
+
+    assert reply == ModelReply("", 7, 3, "max_tokens")
 
 
-def test_analyze_non_object_input_unavailable():
-    client = _client(lambda r: _converse(["not", "an", "object"]))
-    assert analyze(_ctx(), client) == Unavailable("model unreachable")
+@pytest.mark.parametrize(
+    ("stop", "output", "problem"),
+    [
+        (
+            "max_tokens",
+            {"message": {"content": [{"toolUse": {"name": "record_analysis"}}]}},
+            "max_tokens",
+        ),
+        ("end_turn", {"message": {"content": None}}, "no_tool_call"),
+        ("guardrail_intervened", {}, "no_tool_call"),
+    ],
+)
+def test_incomplete_content_with_usage_is_a_problem_not_an_outage(stop, output, problem):
+    body = {"stopReason": stop, "output": output, "usage": {"inputTokens": 7, "outputTokens": 3}}
+    client = _client(lambda r: httpx.Response(200, json=body))
+
+    assert client.chat(build_messages(_ctx(), "abc"), {}) == ModelReply("", 7, 3, problem)
+
+
+@pytest.mark.parametrize(
+    ("headers", "pause"),
+    [
+        ({}, 2),
+        ({"Retry-After": "5"}, 5),
+        ({"Retry-After": "600"}, 10),
+        ({"Retry-After": "9" * 5000}, 10),
+        ({"Retry-After": "-1"}, 2),
+        ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, 2),
+    ],
+)
+def test_rate_limit_pauses_once_before_the_retry(headers, pause):
+    pauses = []
+    replies = iter([httpx.Response(429, headers=headers), _converse()])
+
+    result = analyze(_ctx(), _client(lambda r: next(replies)), sleep=pauses.append)
+
+    assert isinstance(result, Analysis)
+    assert pauses == [pause]
+
+
+def test_no_pause_after_the_last_attempt():
+    pauses = []
+
+    analyze(_ctx(), _client(lambda r: httpx.Response(429)), sleep=pauses.append)
+
+    assert pauses == [2]
+
+
+def test_other_http_errors_retry_without_a_pause():
+    pauses = []
+
+    analyze(_ctx(), _client(lambda r: httpx.Response(503)), sleep=pauses.append)
+
+    assert pauses == []
 
 
 def test_analyze_missing_usage_unavailable():
