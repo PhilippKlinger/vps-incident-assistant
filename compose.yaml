@@ -10,7 +10,7 @@ x-logging: &logging
 services:
   assistant:
     # Pinned build from main; .env may override ASSISTANT_IMAGE (CI sets it to its own build or a placeholder digest).
-    image: ${ASSISTANT_IMAGE:-ghcr.io/philippklinger/vps-incident-assistant@sha256:f6bd238866d3eaabf91baf2db916c812d2efe2f810757160cecd9e8c9c747d86}
+    image: ${ASSISTANT_IMAGE:-ghcr.io/philippklinger/vps-incident-assistant@sha256:4e1aa3101891428de82ea659b4523d1cc21ee9e3730ef64d7bbd93e51872a29d}
     env_file: [.env]
     # The service writes nothing to disk; /tmp only for libraries that expect it
     read_only: true
