@@ -16,8 +16,8 @@ from assistant.llm import (
     _BadResponse,
     analysis_schema,
     build_messages,
+    check_reply,
     retry_messages,
-    validate_analysis,
 )
 from assistant.models import Analysis
 from assistant.render import analysis_comment, sanitize
@@ -95,7 +95,7 @@ def run_case(
                 reply = llm.chat(request, schema)
                 input_tokens += reply.input_tokens
                 output_tokens += reply.output_tokens
-                analysis = validate_analysis(reply.text, case.context)
+                analysis = check_reply(reply, case.context)
                 outcome = "valid"
             except httpx.TimeoutException:
                 reason = "model timed out"
@@ -109,7 +109,8 @@ def run_case(
             except AnalysisRejected as error:
                 reason = "invalid response"
                 rejection = outcome = error.reason
-                rejected_raw.append(reply.text[:RAW_KEEP])
+                if reply.text:
+                    rejected_raw.append(reply.text[:RAW_KEEP])
                 request = retry_messages(messages)
             if attempt == 0:
                 first = outcome

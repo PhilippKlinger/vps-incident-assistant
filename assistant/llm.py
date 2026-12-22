@@ -47,6 +47,8 @@ class ModelReply:
     text: str
     input_tokens: int
     output_tokens: int
+    # Why there is no tool call to check; the tokens above were used all the same.
+    problem: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,21 +176,25 @@ class BedrockClient:
         response.raise_for_status()
         try:
             data = response.json()
-            if data["stopReason"] != "tool_use":
-                raise _BadResponse
+            stop = data["stopReason"]
+            input_tokens = data["usage"]["inputTokens"]
+            output_tokens = data["usage"]["outputTokens"]
+        except (KeyError, TypeError, ValueError) as error:
+            raise _BadResponse from error
+        if not all(type(n) is int for n in (input_tokens, output_tokens)):
+            raise _BadResponse
+        try:
             tool_input = next(
                 block["toolUse"]["input"]
                 for block in data["output"]["message"]["content"]
                 if block.get("toolUse", {}).get("name") == TOOL_NAME
             )
-            input_tokens = data["usage"]["inputTokens"]
-            output_tokens = data["usage"]["outputTokens"]
-        except (KeyError, TypeError, ValueError, AttributeError, StopIteration) as error:
-            raise _BadResponse from error
-        if not isinstance(tool_input, dict):
-            raise _BadResponse
-        if not all(type(n) is int for n in (input_tokens, output_tokens)):
-            raise _BadResponse
+        except (KeyError, TypeError, AttributeError, StopIteration):
+            # A cut off answer can miss any part of the tool call.
+            tool_input = None
+        if stop != "tool_use" or tool_input is None:
+            problem = "max_tokens" if stop == "max_tokens" else "no_tool_call"
+            return ModelReply("", input_tokens, output_tokens, problem)
         return ModelReply(json.dumps(tool_input), input_tokens, output_tokens)
 
 
@@ -207,6 +213,12 @@ def validate_analysis(raw: str, ctx: IncidentContext) -> Analysis:
     if any(item not in evidence_ids for item in analysis.evidence):
         raise AnalysisRejected("unknown_evidence")
     return analysis
+
+
+def check_reply(reply: ModelReply, ctx: IncidentContext) -> Analysis:
+    if reply.problem:
+        raise AnalysisRejected(reply.problem)
+    return validate_analysis(reply.text, ctx)
 
 
 def _failed(reason: str, error: Exception) -> str:
@@ -228,7 +240,7 @@ def analyze(ctx: IncidentContext, llm: BedrockClient, attempts: int = 2) -> Anal
     for _ in range(attempts):
         try:
             reply = llm.chat(request, schema)
-            return validate_analysis(reply.text, ctx)
+            return check_reply(reply, ctx)
         except httpx.TimeoutException as error:
             reason = _failed("model timed out", error)
         except (httpx.RequestError, httpx.HTTPStatusError, _BadResponse) as error:

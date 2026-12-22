@@ -121,6 +121,19 @@ def test_http_status_of_the_failed_attempt_is_recorded():
     assert "http 429" in describe_run(asdict(run))
 
 
+def test_cut_off_answer_is_a_rejection_and_its_tokens_count():
+    _, cases = load_fixture_set()
+    cut = _reply(_analysis(), usage=(100, 1024)).json() | {"stopReason": "max_tokens"}
+    replies = iter([httpx.Response(200, json=cut), _reply(_analysis())])
+
+    run = run_case(cases[0], _llm(lambda request: next(replies)), Clock())
+
+    assert (run.first_attempt, run.rejection) == ("max_tokens", "max_tokens")
+    assert run.answer == Answer("C1", "vps-edge#upstream-502")
+    assert (run.input_tokens, run.output_tokens) == (107, 1027)
+    assert run.rejected_raw == ()
+
+
 def test_unreachable_model_is_recorded_and_the_run_continues():
     _, cases = load_fixture_set()
     calls = []
