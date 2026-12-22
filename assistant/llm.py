@@ -25,6 +25,8 @@ FILES_BUDGET = 2000
 _WINDOW_SECONDS = 3600
 TOOL_NAME = "record_analysis"
 MAX_OUTPUT_TOKENS = 1024
+RATE_LIMIT_PAUSE = 2
+RATE_LIMIT_PAUSE_MAX = 10
 RETRY_NOTE = (
     "Your previous answer was rejected: it broke the schema, used an ID that is not allowed "
     "or had a text field over its length limit. Use only the allowed IDs and keep every text "
@@ -221,6 +223,16 @@ def check_reply(reply: ModelReply, ctx: IncidentContext) -> Analysis:
     return validate_analysis(reply.text, ctx)
 
 
+def rate_limit_pause(error: Exception) -> float:
+    """Seconds to wait before the next attempt, 0 unless the API answered 429."""
+    if not isinstance(error, httpx.HTTPStatusError) or error.response.status_code != 429:
+        return 0
+    # Retry-After can also be a date; that and a missing header fall back to the default.
+    value = error.response.headers.get("Retry-After", "")
+    seconds = float(value) if value.isdecimal() else RATE_LIMIT_PAUSE
+    return min(seconds, RATE_LIMIT_PAUSE_MAX)
+
+
 def _failed(reason: str, error: Exception) -> str:
     detail = type(error).__name__
     if isinstance(error, AnalysisRejected):
@@ -231,13 +243,18 @@ def _failed(reason: str, error: Exception) -> str:
     return reason
 
 
-def analyze(ctx: IncidentContext, llm: BedrockClient, attempts: int = 2) -> Analysis | Unavailable:
+def analyze(
+    ctx: IncidentContext,
+    llm: BedrockClient,
+    attempts: int = 2,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Analysis | Unavailable:
     # Built outside the error handling so a bug here is not reported as a model outage.
     messages = build_messages(ctx, secrets.token_hex(8))
     schema = analysis_schema(ctx)
     reason = "model unreachable"
     request = messages
-    for _ in range(attempts):
+    for attempt in range(1, attempts + 1):
         try:
             reply = llm.chat(request, schema)
             return check_reply(reply, ctx)
@@ -245,6 +262,9 @@ def analyze(ctx: IncidentContext, llm: BedrockClient, attempts: int = 2) -> Anal
             reason = _failed("model timed out", error)
         except (httpx.RequestError, httpx.HTTPStatusError, _BadResponse) as error:
             reason = _failed("model unreachable", error)
+            pause = rate_limit_pause(error)
+            if pause and attempt < attempts:
+                sleep(pause)
         except AnalysisRejected as error:
             reason = _failed("invalid response", error)
             request = retry_messages(messages)

@@ -17,6 +17,7 @@ from assistant.llm import (
     analysis_schema,
     build_messages,
     check_reply,
+    rate_limit_pause,
     retry_messages,
 )
 from assistant.models import Analysis
@@ -76,6 +77,7 @@ def run_case(
     case: Case,
     llm: BedrockClient,
     clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> CaseRun:
     # Mirrors assistant.llm.analyze, but records the first attempt and the tokens used.
     messages = build_messages(case.context, secrets.token_hex(8))
@@ -106,6 +108,9 @@ def run_case(
                 outcome = "unreachable"
                 is_http = isinstance(error, httpx.HTTPStatusError)
                 http_status = error.response.status_code if is_http else None
+                pause = rate_limit_pause(error)
+                if pause and attempt + 1 < ATTEMPTS:
+                    sleep(pause)
             except AnalysisRejected as error:
                 reason = "invalid response"
                 rejection = outcome = error.reason

@@ -265,7 +265,7 @@ def test_analyze_timeout_unavailable():
 @pytest.mark.parametrize("status", [400, 403, 429, 500, 503])
 def test_analyze_http_error_unavailable(status):
     client = _client(lambda r: httpx.Response(status))
-    assert analyze(_ctx(), client) == Unavailable("model unreachable")
+    assert analyze(_ctx(), client, sleep=lambda s: None) == Unavailable("model unreachable")
 
 
 def test_http_error_log_has_the_status_but_not_the_token(caplog):
@@ -335,6 +335,43 @@ def test_incomplete_content_with_usage_is_a_problem_not_an_outage(stop, output, 
     client = _client(lambda r: httpx.Response(200, json=body))
 
     assert client.chat(build_messages(_ctx(), "abc"), {}) == ModelReply("", 7, 3, problem)
+
+
+@pytest.mark.parametrize(
+    ("headers", "pause"),
+    [
+        ({}, 2),
+        ({"Retry-After": "5"}, 5),
+        ({"Retry-After": "600"}, 10),
+        ({"Retry-After": "9" * 5000}, 10),
+        ({"Retry-After": "-1"}, 2),
+        ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, 2),
+    ],
+)
+def test_rate_limit_pauses_once_before_the_retry(headers, pause):
+    pauses = []
+    replies = iter([httpx.Response(429, headers=headers), _converse()])
+
+    result = analyze(_ctx(), _client(lambda r: next(replies)), sleep=pauses.append)
+
+    assert isinstance(result, Analysis)
+    assert pauses == [pause]
+
+
+def test_no_pause_after_the_last_attempt():
+    pauses = []
+
+    analyze(_ctx(), _client(lambda r: httpx.Response(429)), sleep=pauses.append)
+
+    assert pauses == [2]
+
+
+def test_other_http_errors_retry_without_a_pause():
+    pauses = []
+
+    analyze(_ctx(), _client(lambda r: httpx.Response(503)), sleep=pauses.append)
+
+    assert pauses == []
 
 
 def test_analyze_missing_usage_unavailable():

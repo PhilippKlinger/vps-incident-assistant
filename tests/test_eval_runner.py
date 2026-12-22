@@ -114,8 +114,11 @@ def test_unknown_change_id_counts_as_invalid():
 def test_http_status_of_the_failed_attempt_is_recorded():
     _, cases = load_fixture_set()
 
-    run = run_case(cases[0], _llm(lambda r: httpx.Response(429)))
+    pauses = []
 
+    run = run_case(cases[0], _llm(lambda r: httpx.Response(429)), sleep=pauses.append)
+
+    assert pauses == [2]
     assert run.unavailable == "model unreachable"
     assert run.http_status == 429
     assert "http 429" in describe_run(asdict(run))
