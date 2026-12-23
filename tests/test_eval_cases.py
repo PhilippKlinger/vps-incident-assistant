@@ -59,6 +59,20 @@ def test_deploy_runs_and_probe_facts_reach_the_context():
     assert any(t.startswith("Deploy 2026-11-05") for t in texts)
 
 
+def test_other_probes_reach_the_context(tmp_path):
+    shutil.copytree(FIXTURES, tmp_path / "data")
+    path = tmp_path / "data" / "cases" / "app-01-cors.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["other_probes"] = {"Videoflix · Other": {**raw["probe"], "status_code": 200}}
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    store = HistoryStore.load(tmp_path / "data")
+
+    case = load_case(path, store, load_config(CONFIG))
+
+    texts = [f.text for f in case.context.facts]
+    assert "Also checked, Videoflix · Other: HTTP 200 in 41 ms" in texts
+
+
 def test_case_without_probe_or_cause():
     _, cases = load_fixture_set()
     case = cases[1]

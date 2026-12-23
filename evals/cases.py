@@ -1,17 +1,19 @@
 import json
+import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from assistant.config import Config
 from assistant.context import IncidentContext, build_context
-from assistant.github_read import RawChange
+from assistant.github_read import DeployRun, RawChange
 from assistant.models import KumaEvent
 from assistant.probe import ProbeResult
 from assistant.rules import classify
 
 DEPLOY_REPO = "PhilippKlinger/videoflix-deploy"
 MIN_PREFIX = 7
+_RUN = re.compile(r"Deploy (\d{4}-\d\d-\d\d \d\d:\d\d) UTC: (.+)")
 
 
 def _key(repo: str) -> str:
@@ -75,7 +77,7 @@ class Case:
 class _FixtureReader:
     """Serves the frozen data through the calls build_context makes on the GitHub reader."""
 
-    def __init__(self, changes: list[RawChange], runs: list[str], store: HistoryStore):
+    def __init__(self, changes: list[RawChange], runs: list[DeployRun], store: HistoryStore):
         self._changes = changes
         self._runs = runs
         self._store = store
@@ -83,11 +85,22 @@ class _FixtureReader:
     def recent_changes(self, repo: str, since: datetime) -> list[RawChange]:
         return [c for c in self._changes if c.repo == repo and c.merged_at >= since]
 
-    def deploy_runs(self, repo: str, since: datetime) -> list[str]:
+    def deploy_runs(self, repo: str, since: datetime) -> list[DeployRun]:
         return self._runs if repo == DEPLOY_REPO else []
 
     def runbook(self, repo: str) -> str:
         return self._store.runbook(repo)
+
+
+def _deploy_run(line: str) -> DeployRun:
+    match = _RUN.fullmatch(line)
+    if match is None:
+        raise ValueError(f"not a deploy run: {line}")
+    return DeployRun(datetime.fromisoformat(match[1]).replace(tzinfo=UTC), match[2])
+
+
+def _probe_result(raw: dict) -> ProbeResult:
+    return ProbeResult(**{**raw, "addresses": tuple(raw["addresses"])})
 
 
 def _raw_change(entry: dict, merged_at: datetime) -> RawChange:
@@ -106,11 +119,8 @@ def _raw_change(entry: dict, merged_at: datetime) -> RawChange:
 def load_case(path: Path, store: HistoryStore, config: Config) -> Case:
     raw = json.loads(path.read_text(encoding="utf-8"))
     event = KumaEvent(**raw["event"])
-    probe = None
-    if raw["probe"] is not None:
-        probe = ProbeResult(
-            **{**raw["probe"], "addresses": tuple(raw["probe"]["addresses"])},
-        )
+    probe = _probe_result(raw["probe"]) if raw["probe"] is not None else None
+    others = {name: _probe_result(p) for name, p in raw.get("other_probes", {}).items()}
 
     changes = [
         _raw_change(
@@ -123,9 +133,11 @@ def load_case(path: Path, store: HistoryStore, config: Config) -> Case:
         cause = raw["cause"]
         changes.append(_raw_change(cause, event.time - timedelta(minutes=cause["minutes_before"])))
 
-    reader = _FixtureReader(changes, raw["deploy_runs"], store)
+    runs = [_deploy_run(line) for line in raw["deploy_runs"]]
+    reader = _FixtureReader(changes, runs, store)
     project = config.project_for(event.monitor_name)
-    context = build_context(event, project, probe, classify(event, probe), reader, now=event.time)
+    rule = classify(event, probe)
+    context = build_context(event, project, probe, rule, reader, now=event.time, others=others)
     return Case(
         id=raw["id"],
         group=raw["group"],

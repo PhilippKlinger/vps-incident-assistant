@@ -388,7 +388,7 @@ def test_build_messages_structure():
     assert [m["role"] for m in messages] == ["system", "user"]
     user = messages[1]["content"]
     assert "F1: =====BEGIN UNTRUSTED abc=====" in user
-    assert "C1 · o/a · abcdef1 · 2026-11-10T12:00:00+00:00" in user
+    assert "C1 · o/a · abcdef1 · merged 2026-11-10 12:00 UTC, 0 min before the alert" in user
     assert "o/a#502" in user
     assert "upstream_502" in user
     assert "suspected_change: C1, none" in user

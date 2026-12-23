@@ -11,7 +11,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import ValidationError
 
-from assistant.context import IncidentContext
+from assistant.context import IncidentContext, age
 from assistant.models import Analysis
 
 log = logging.getLogger(__name__)
@@ -109,7 +109,8 @@ def build_messages(ctx: IncidentContext, nonce: str) -> list[dict]:
     for change in ctx.changes:
         files = _files_line(change.files, files_left)
         files_left -= len(files)
-        head = f"{change.id} · {change.repo} · {change.sha[:7]} · {change.merged_at.isoformat()}"
+        merged = f"{change.merged_at:%Y-%m-%d %H:%M} UTC, {age(change.merged_at, ctx.event.time)}"
+        head = f"{change.id} · {change.repo} · {change.sha[:7]} · merged {merged}"
         text = f"{files}\n{change.title}\n{change.body}\n{change.diff_excerpt}"
         lines += [head, _untrusted(text, nonce)]
     lines += ["", "## Runbook sections"]

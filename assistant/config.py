@@ -31,6 +31,8 @@ class Project:
     llm: bool
     # Hosts the probe may fetch for this project; without an entry nothing is probed.
     probe_hosts: tuple[str, ...] = ()
+    # Monitor name and URL; an incident on one monitor also checks the others.
+    monitor_urls: tuple[tuple[str, str], ...] = ()
 
 
 UNKNOWN_PROJECT = Project("unknown", "unknown", (), (), (), False)
@@ -62,6 +64,7 @@ def load_config(path: Path) -> Config:
             runbook_repos=tuple(entry.get("runbook_repos", ())),
             llm=entry["llm"],
             probe_hosts=tuple(entry.get("probe_hosts", ())),
+            monitor_urls=tuple(entry.get("monitor_urls", {}).items()),
         )
         for entry in data["projects"]
     )

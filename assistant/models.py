@@ -21,7 +21,8 @@ class KumaEvent(_Frozen):
 
 class Fact(_Frozen):
     id: str
-    source: Literal["kuma", "probe", "github"]
+    # "other": the probe of another monitor of the same project.
+    source: Literal["kuma", "probe", "other", "github"]
     text: str
 
 
