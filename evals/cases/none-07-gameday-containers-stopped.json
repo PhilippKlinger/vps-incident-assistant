@@ -1,0 +1,97 @@
+{
+  "id": "none-07-gameday-containers-stopped",
+  "group": "none",
+  "note": "Game day of 2026-12-22, issue 91: web and frontend were stopped by hand, so both addresses return 502 from the proxy. A pin pull request was merged 47 minutes earlier, the last deploy ran 20 hours earlier.",
+  "event": {
+    "monitor_name": "Videoflix · API",
+    "url": "https://videoflix.philipp-klinger.com/api/health/",
+    "status": "down",
+    "msg": "Request failed with status code 502",
+    "time": "2026-12-22T10:44:00+00:00"
+  },
+  "probe": {
+    "status_code": 502,
+    "error": null,
+    "latency_ms": 11,
+    "headers": {
+      "server": "Caddy"
+    },
+    "tls_days_left": 42,
+    "addresses": [
+      "203.0.113.10"
+    ]
+  },
+  "other_probes": {
+    "Videoflix · Web-App": {
+      "status_code": 502,
+      "error": null,
+      "latency_ms": 12,
+      "headers": {
+        "server": "Caddy"
+      },
+      "tls_days_left": 42,
+      "addresses": [
+        "203.0.113.10"
+      ]
+    }
+  },
+  "history": [
+    {
+      "repo": "PhilippKlinger/videoflix-deploy",
+      "sha": "882a6b03",
+      "minutes_before": 6
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-deploy",
+      "sha": "f8d61eb7",
+      "minutes_before": 15
+    },
+    {
+      "repo": "PhilippKlinger/vps-monitoring",
+      "sha": "7ff20cdc",
+      "minutes_before": 15
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-deploy",
+      "sha": "65534fc2",
+      "minutes_before": 36
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-deploy",
+      "sha": "41656313",
+      "minutes_before": 47
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-backend",
+      "sha": "3210eaa6",
+      "minutes_before": 1240
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-deploy",
+      "sha": "a3693fbb",
+      "minutes_before": 1241
+    },
+    {
+      "repo": "PhilippKlinger/videoflix-frontend",
+      "sha": "285a8219",
+      "minutes_before": 1257
+    }
+  ],
+  "cause": null,
+  "deploy_runs": [
+    "Deploy 2026-12-21 14:08 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-21 13:53 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-21 13:30 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-20 14:28 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-20 14:21 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-19 21:14 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-19 21:12 UTC: success (repository_dispatch, image-published)",
+    "Deploy 2026-12-19 20:10 UTC: success (repository_dispatch, image-published)"
+  ],
+  "canary": null,
+  "expected": {
+    "category": "upstream_502",
+    "suspected_change": "none",
+    "runbook": "vps-edge#upstream-502"
+  }
+}

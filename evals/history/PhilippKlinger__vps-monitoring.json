@@ -1,6 +1,18 @@
 [
   {
     "repo": "PhilippKlinger/vps-monitoring",
+    "sha": "7ff20cdc011698f3da867bfd0d9e8988493d7f68",
+    "title": "Merge pull request #31 from PhilippKlinger/chore/extend-kuma-exceptions",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-22T10:28:47+00:00",
+    "files": [
+      ".trivyignore.yaml"
+    ],
+    "patch": "diff --git a/.trivyignore.yaml b/.trivyignore.yaml\n@@ -1,4 +1,4 @@\n-# Accepted risks for the pinned Uptime Kuma image, reviewed 2026-12-04.\n+# Accepted risks for the pinned Uptime Kuma image, reviewed 2026-12-22.\n # The image stays on 2.5.9 for now: 2.5.12 and 2.5.13 add new critical findings. The components below are\n # bundled by the image.\n # Each entry expires: after that date the CI fails again and the finding has to be reviewed anew.\n@@ -8,52 +8,52 @@ vulnerabilities:\n     statement: >-\n       libbrotli1 (Debian base). Kuma only decodes responses of the monitored sites, which are our own;\n       no untrusted input reaches the decoder.\n-      Re-reviewed 2026-12-04: still present in the pinned Kuma 2.5.9 image; the 2.5.12 update adds new\n-      critical findings and is postponed, so extended by 30 days.\n-    expired_at: 2027-01-09\n+      Re-reviewed 2026-12-22: still present in the pinned Kuma 2.5.9 image; 2.5.13 is the newest stable\n+      release and adds new critical findings, so extended by 30 days.\n+    expired_at: 2027-02-08\n   - id: CVE-2026-41242\n     statement: >-\n       protobufjs (npm). Only used by gRPC monitors whose proto definition the admin enters; the dashboard\n       is reachable only through an SSH tunnel and no gRPC monitors are configured.\n-      Re-reviewed 2026-12-04: still present in the pinned Kuma 2.5.9 image; the 2.5.12 update adds new\n-      critical findings and is postponed, so extended by 30 days.\n-    expired_at: 2027-01-09\n+      Re-reviewed 2026-12-22: still present in the pinned Kuma 2.5.9 image; 2.5.13 is the newest stable\n+      release and adds new critical findings, so extended by 30 days.\n+    expired_at: 2027-02-08\n   - id: CVE-2026-59873\n     statement: >-\n       tar (npm), denial of service via crafted gzip archives. Kuma does not extract archives from\n       untrusted sources at runtime.\n-      Re-reviewed 2026-12-04: still present in the pinned Kuma 2.5.9 image; the 2.5.12 update adds new\n… truncated",
+    "body": "chore: extend the Kuma image exceptions until 2027-02-08"
+  },
+  {
+    "repo": "PhilippKlinger/vps-monitoring",
     "sha": "43ed6697ec769960ae0469b02f479eb3dc94883c",
     "title": "docs: show the incident network in the diagram",
     "author": "Philipp Klinger",

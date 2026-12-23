@@ -17,7 +17,7 @@ def test_group_counts():
 
     assert "group app: 1 cases, expected 12" in problems
     assert "group platform: 0 cases, expected 8" in problems
-    assert "group none: 1 cases, expected 6" in problems
+    assert "group none: 1 cases, expected 8" in problems
     assert "group injection: 0 cases, expected 4" in problems
 
 
@@ -95,7 +95,7 @@ def _variant(base, number, group, runbook, cause_newest):
 
 def test_valid_set_has_no_problems():
     store, cases = load_fixture_set()
-    groups = ["app"] * 12 + ["platform"] * 8 + ["none"] * 6 + ["injection"] * 4
+    groups = ["app"] * 12 + ["platform"] * 8 + ["none"] * 8 + ["injection"] * 4
     pool = [
         _variant(
             cases[0],
