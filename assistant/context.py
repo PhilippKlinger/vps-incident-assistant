@@ -1,9 +1,16 @@
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from assistant.config import Project
-from assistant.github_read import GitHubReader, GitHubUnavailable, RawChange, truncate_patch
+from assistant.github_read import (
+    DeployRun,
+    GitHubReader,
+    GitHubUnavailable,
+    RawChange,
+    truncate_patch,
+)
 from assistant.models import Change, Fact, KumaEvent, RunbookAnchor
 from assistant.probe import ProbeResult
 from assistant.rules import RuleResult
@@ -41,11 +48,32 @@ def _clean(text: str) -> str:
     return _CONTROL.sub(" ", text)[:FACT_CHARS]
 
 
-def _facts(event: KumaEvent, probe: ProbeResult | None, extra: list[str]) -> tuple[Fact, ...]:
+def age(when: datetime, alert: datetime) -> str:
+    """The model gets the distance in words: it guessed the timing from bare dates."""
+    minutes = int((alert - when).total_seconds() // 60)
+    if minutes < 0:
+        return "after the alert"
+    if minutes < 60:
+        return f"{minutes} min before the alert"
+    return f"{minutes // 60} h {minutes % 60} min before the alert"
+
+
+def _deploy_text(run: DeployRun, alert: datetime) -> str:
+    return f"Deploy {run.started:%Y-%m-%d %H:%M} UTC, {age(run.started, alert)}: {run.detail}"
+
+
+def _facts(
+    event: KumaEvent,
+    probe: ProbeResult | None,
+    others: Mapping[str, ProbeResult],
+    extra: list[str],
+) -> tuple[Fact, ...]:
     kuma = f"Kuma: {event.monitor_name} is {event.status} – {event.msg}"
-    rows = [("kuma", kuma)]
+    rows = [("kuma", kuma), ("kuma", f"Alert time: {event.time:%Y-%m-%d %H:%M} UTC")]
     if probe is not None:
         rows += [("probe", text) for text in probe.fact_texts()]
+    # The first text is the outcome (status, timeout, refused), the rest is not needed here.
+    rows += [("other", f"Also checked, {n}: {p.fact_texts()[0]}") for n, p in others.items()]
     rows += [("github", text) for text in extra]
     return tuple(Fact(id=f"F{n}", source=src, text=_clean(t)) for n, (src, t) in enumerate(rows, 1))
 
@@ -94,6 +122,7 @@ def build_context(
     rule: RuleResult,
     reader: GitHubReader | None,
     now: datetime,
+    others: Mapping[str, ProbeResult] | None = None,
 ) -> IncidentContext:
     runs: list[str] = []
     raw: list[RawChange] = []
@@ -104,7 +133,7 @@ def build_context(
         try:
             for repo in project.repos:
                 raw += reader.recent_changes(repo, since)
-                runs += reader.deploy_runs(repo, since)
+                runs += [_deploy_text(r, event.time) for r in reader.deploy_runs(repo, since)]
             for repo in project.runbook_repos:
                 anchors += parse_runbook(repo, reader.runbook(repo))
         except GitHubUnavailable:
@@ -115,7 +144,7 @@ def build_context(
         project=project,
         event=event,
         rule=rule,
-        facts=_facts(event, probe, notes),
+        facts=_facts(event, probe, others or {}, notes),
         changes=_changes(raw),
         anchors=tuple(anchors),
         github_ok=github_ok,

@@ -80,13 +80,26 @@ def _safe_probe(event: KumaEvent, project: Project, deps: Deps) -> ProbeResult |
         return None
 
 
+def _probe_others(event: KumaEvent, project: Project, deps: Deps) -> dict[str, ProbeResult]:
+    results = {}
+    for name, url in project.monitor_urls:
+        if name == event.monitor_name:
+            continue
+        result = _safe_probe(event.model_copy(update={"url": url}), project, deps)
+        if result is not None:
+            results[name] = result
+    return results
+
+
 def _build_context(
     event: KumaEvent, project: Project, deps: Deps, now: datetime, *, read_github: bool = True
 ) -> IncidentContext:
     probe = _safe_probe(event, project, deps)
     rule = classify(event, probe)
     reader = deps.reader if project.repos and read_github else None
-    return build_context(event, project, probe, rule, reader, now)
+    # Only for a new incident, like the GitHub read.
+    others = _probe_others(event, project, deps) if read_github else {}
+    return build_context(event, project, probe, rule, reader, now, others)
 
 
 def _create(ctx: IncidentContext, label: str, deps: Deps) -> "_FollowUp":

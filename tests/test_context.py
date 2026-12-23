@@ -3,8 +3,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from assistant.config import Project
-from assistant.context import build_context
-from assistant.github_read import GitHubUnavailable, RawChange
+from assistant.context import age, build_context
+from assistant.github_read import DeployRun, GitHubUnavailable, RawChange
 from assistant.models import KumaEvent
 from assistant.probe import ProbeResult
 from assistant.rules import Category, RuleResult, Severity
@@ -54,7 +54,7 @@ class FakeReader:
 def test_context_ids_are_sequential():
     reader = FakeReader(
         changes={"o/a": [_raw("o/a", 1, minutes=30)], "o/b": [_raw("o/b", 2, minutes=5)]},
-        runs={"o/a": ["Deploy 1"]},
+        runs={"o/a": [DeployRun(NOW - timedelta(hours=20, minutes=36), "success (push, x)")]},
     )
 
     ctx = build_context(EVENT, PROJECT, PROBE, RULE, reader, NOW)
@@ -66,8 +66,12 @@ def test_context_ids_are_sequential():
     assert all(
         len(f.text) <= 300 and "\n" not in f.text and "\x00" not in f.text for f in ctx.facts
     )
-    assert ctx.facts[1].source == "probe"
-    assert ctx.facts[-1].source == "github" and ctx.facts[-1].text == "Deploy 1"
+    assert ctx.facts[1].text == "Alert time: 2026-11-10 12:00 UTC"
+    assert ctx.facts[2].source == "probe"
+    assert ctx.facts[-1].source == "github"
+    assert ctx.facts[-1].text == (
+        "Deploy 2026-11-09 15:24 UTC, 20 h 36 min before the alert: success (push, x)"
+    )
     assert [c.id for c in ctx.changes] == ["C1", "C2"]
     assert [c.repo for c in ctx.changes] == ["o/b", "o/a"]
     assert [a.id for a in ctx.anchors] == ["a#proxy-down"]
@@ -125,7 +129,7 @@ def test_context_without_github():
     assert ctx.github_ok is False
     assert ctx.changes == () and ctx.anchors == ()
     assert "unavailable" in ctx.facts[-1].text
-    assert ctx.facts[0].source == "kuma" and ctx.facts[1].source == "probe"
+    assert ctx.facts[0].source == "kuma" and ctx.facts[2].source == "probe"
     assert all("Deploy" not in f.text for f in ctx.facts)
 
 
@@ -134,7 +138,35 @@ def test_context_without_reader_or_probe():
 
     assert ctx.github_ok is True
     assert ctx.changes == () and ctx.anchors == ()
-    assert [f.source for f in ctx.facts] == ["kuma"]
+    assert [f.source for f in ctx.facts] == ["kuma", "kuma"]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "text"),
+    [
+        (0, "0 min before the alert"),
+        (59, "59 min before the alert"),
+        (60, "1 h 0 min before the alert"),
+        (1236, "20 h 36 min before the alert"),
+        (-3, "after the alert"),
+    ],
+)
+def test_age_in_words(minutes, text):
+    assert age(NOW - timedelta(minutes=minutes), NOW) == text
+
+
+def test_context_names_the_state_of_the_other_monitors():
+    others = {
+        "Videoflix · Web-App": ProbeResult(200, None, 12, {"server": "x"}, 60, ("1.2.3.4",)),
+        "Videoflix · Admin": ProbeResult(None, "timeout", None, {}, None, ("1.2.3.4",)),
+    }
+
+    ctx = build_context(EVENT, PROJECT, PROBE, RULE, None, NOW, others)
+
+    assert [f.text for f in ctx.facts if f.source == "other"] == [
+        "Also checked, Videoflix · Web-App: HTTP 200 in 12 ms",
+        "Also checked, Videoflix · Admin: Timed out after 10 s",
+    ]
 
 
 def test_context_is_frozen():

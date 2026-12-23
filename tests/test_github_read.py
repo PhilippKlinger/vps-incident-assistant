@@ -3,7 +3,13 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from assistant.github_read import GitHubReader, GitHubUnavailable, make_client, truncate_patch
+from assistant.github_read import (
+    DeployRun,
+    GitHubReader,
+    GitHubUnavailable,
+    make_client,
+    truncate_patch,
+)
 
 NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
 
@@ -204,10 +210,12 @@ def test_deploy_runs_lines_and_missing_workflow():
             },
         )
 
-    lines = _reader(handler).deploy_runs("o/r", NOW - timedelta(hours=72))
+    runs = _reader(handler).deploy_runs("o/r", NOW - timedelta(hours=72))
 
-    assert lines[0] == "Deploy 2026-11-10 13:05 UTC: success (workflow_dispatch, Deploy backend)"
-    assert "in_progress" in lines[1]
+    assert runs[0] == DeployRun(
+        datetime(2026, 11, 10, 13, 5, tzinfo=UTC), "success (workflow_dispatch, Deploy backend)"
+    )
+    assert "in_progress" in runs[1].detail
     assert _reader(lambda r: httpx.Response(404)).deploy_runs("o/r", NOW) == []
 
 

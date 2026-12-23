@@ -70,6 +70,16 @@ def test_monitored_url_of_the_webhook_fixture_is_allowed():
     assert probe_allowed(monitor["url"], project.probe_hosts)
 
 
+def test_monitor_urls_belong_to_a_monitor_and_are_allowed():
+    projects = load_config(CONFIG_PATH).projects
+    for project in projects:
+        for name, url in project.monitor_urls:
+            assert name in project.monitors
+            assert probe_allowed(url, project.probe_hosts), url
+    videoflix = next(p for p in projects if p.name == "videoflix")
+    assert [name for name, _ in videoflix.monitor_urls] == list(videoflix.monitors)
+
+
 def test_load_settings_lists_all_missing():
     with pytest.raises(SettingsError) as error:
         load_settings({})

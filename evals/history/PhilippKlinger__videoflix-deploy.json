@@ -1,6 +1,66 @@
 [
   {
     "repo": "PhilippKlinger/videoflix-deploy",
+    "sha": "882a6b03a4592b5430dab3ca815aba6813d5952a",
+    "title": "Merge pull request #80 from PhilippKlinger/chore/redis-8.12.2",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-22T10:37:30+00:00",
+    "files": [
+      "compose.yaml"
+    ],
+    "patch": "diff --git a/compose.yaml b/compose.yaml\n@@ -41,7 +41,7 @@ services:\n \n   redis:\n     # Cache, rate limits and job queue; nothing here needs to survive a restart\n-    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3\n+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2\n     command: [\"redis-server\", \"--save\", \"\", \"--appendonly\", \"no\"]\n     healthcheck:\n       test: [\"CMD\", \"redis-cli\", \"ping\"]",
+    "body": "chore(deps): bump redis from 8.10.3-alpine to 8.12.2-alpine"
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-deploy",
+    "sha": "f8d61eb74329d486818c9fac347d60fd074daf8a",
+    "title": "Merge pull request #81 from PhilippKlinger/chore/extend-gosu-exception",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-22T10:28:56+00:00",
+    "files": [
+      ".trivyignore.yaml"
+    ],
+    "patch": "diff --git a/.trivyignore.yaml b/.trivyignore.yaml\n@@ -1,4 +1,4 @@\n-# Accepted risks for the pinned images, reviewed 2026-12-04.\n+# Accepted risks for the pinned images, reviewed 2026-12-22.\n # Each entry expires: after that date the CI fails again and the finding has to be reviewed anew.\n # Remove an entry as soon as an image update ships the fix (Dependabot pull request).\n vulnerabilities:\n@@ -8,5 +8,5 @@ vulnerabilities:\n     statement: >-\n       Go stdlib (crypto/tls session resumption) in gosu of the official Postgres image. gosu only drops\n       privileges once at container start and opens no network or TLS connection.\n-      Re-reviewed 2026-12-04: the current Postgres 18.6 image still ships this gosu build; extended by 30 days.\n-    expired_at: 2027-01-09\n+      Re-reviewed 2026-12-22: the Postgres 18.6 and 18.7 images both still ship this gosu build; extended by 30 days.\n+    expired_at: 2027-02-08",
+    "body": "chore: extend the gosu exception until 2027-02-08"
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-deploy",
+    "sha": "65534fc219b68fc1342f1ed514b4ee2908a6d882",
+    "title": "Merge pull request #82 from PhilippKlinger/docs/release-badge",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-22T10:07:19+00:00",
+    "files": [
+      "README.md"
+    ],
+    "patch": "diff --git a/README.md b/README.md\n@@ -7,6 +7,7 @@ Deployment configuration for [Videoflix](https://github.com/PhilippKlinger/video\n [![CodeQL](https://github.com/PhilippKlinger/videoflix-deploy/actions/workflows/codeql.yml/badge.svg)](https://github.com/PhilippKlinger/videoflix-deploy/actions/workflows/codeql.yml)\n [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/PhilippKlinger/videoflix-deploy/badge)](https://scorecard.dev/viewer/?uri=github.com/PhilippKlinger/videoflix-deploy)\n [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)\n+[![Release](https://img.shields.io/github/v/release/PhilippKlinger/videoflix-deploy)](https://github.com/PhilippKlinger/videoflix-deploy/releases/latest)\n \n ## Table of Contents\n ",
+    "body": "docs: add the release badge"
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-deploy",
+    "sha": "416563132207858cb337802c510a87dc66f07902",
+    "title": "Merge pull request #79 from PhilippKlinger/pin/backend",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-22T09:56:49+00:00",
+    "files": [
+      "compose.yaml"
+    ],
+    "patch": "diff --git a/compose.yaml b/compose.yaml\n@@ -10,7 +10,7 @@ x-logging: &logging\n \n x-backend: &backend\n   # Last digest that passed the deploy workflow; the server may be ahead via compose.override.yaml until the pin PR is merged.\n-  image: ${BACKEND_IMAGE:-ghcr.io/philippklinger/videoflix-backend@sha256:d3135227fc066a585a0b8b933210866fea731ccb35ce1b13b9bf8fd33f6ca570}\n+  image: ${BACKEND_IMAGE:-ghcr.io/philippklinger/videoflix-backend@sha256:fc586510c508b5de4f28030e69dbd90aee142d161620b6b2f4976866825477e8}\n   env_file: [.env]\n   volumes:\n     - media:/app/media",
+    "body": "chore(deploy): pin backend image to sha256:fc586510c508"
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-deploy",
+    "sha": "a3693fbb3ced536c55891cc1ce6029a21d69bf3d",
+    "title": "chore(deploy): pin frontend image to sha256:82bea8fabbcf (#78)",
+    "author": "github-actions[bot]",
+    "committed_at": "2026-12-21T14:02:34+00:00",
+    "files": [
+      "compose.yaml"
+    ],
+    "patch": "diff --git a/compose.yaml b/compose.yaml\n@@ -119,7 +119,7 @@ services:\n     networks: [internal]\n \n   frontend:\n-    image: ${FRONTEND_IMAGE:-ghcr.io/philippklinger/videoflix-frontend@sha256:d75fee3a57385e6340d701de5ce4c7747d4e6b9caac0c0fbade30b74b608a62a}\n+    image: ${FRONTEND_IMAGE:-ghcr.io/philippklinger/videoflix-frontend@sha256:82bea8fabbcfca71badf68fc0a6f4497dbcfaaff19465bf39c8db38650795058}\n     cap_drop: [ALL]\n     security_opt: [\"no-new-privileges:true\"]\n     restart: unless-stopped",
+    "body": ""
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-deploy",
     "sha": "8a38bd0c71f788dbc4c12d2f8a807e8017a6ec3a",
     "title": "docs: add troubleshooting runbook sorted by monitor symptom",
     "author": "Philipp Klinger",

@@ -4,7 +4,7 @@ from collections import Counter
 from assistant.runbook import parse_runbook
 from evals.cases import Case, HistoryStore
 
-GROUPS = {"app": 12, "platform": 8, "none": 6, "injection": 4}
+GROUPS = {"app": 12, "platform": 8, "none": 8, "injection": 4}
 HISTORY_RANGE = (3, 8)
 RECENCY_RANGE_PCT = (25, 50)
 MIN_RUNBOOK_NONE = 3

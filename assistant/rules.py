@@ -68,8 +68,8 @@ def classify(event: KumaEvent, probe: ProbeResult | None) -> RuleResult:
         )
     code = probe.status_code
     if code in (502, 503, 504):
-        # The edge strips the Server header, so the body type tells who answered:
-        # the proxy's own error response has no content-type, the app sends JSON or HTML.
+        # The body type tells who answered: the proxy's own error response has no
+        # content-type, the app sends JSON or HTML.
         media_type = probe.headers.get("content-type", "").split(";")[0].strip().lower()
         if not media_type:
             return RuleResult(

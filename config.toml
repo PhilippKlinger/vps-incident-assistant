@@ -10,6 +10,8 @@ merge_window_minutes = 10
 
 # probe_hosts: the hosts of the monitored URLs, lower case. The probe only fetches https
 # URLs on these hosts; the URL in a webhook is not trusted.
+# monitor_urls: when one of these monitors goes down, the others are checked as well. Their
+# state shows which part of the project still works.
 [[projects]]
 name = "videoflix"
 display_name = "Videoflix"
@@ -18,6 +20,10 @@ probe_hosts = ["videoflix.philipp-klinger.com"]
 repos = ["PhilippKlinger/videoflix-backend", "PhilippKlinger/videoflix-frontend", "PhilippKlinger/videoflix-deploy", "PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring"]
 runbook_repos = ["PhilippKlinger/vps-edge", "PhilippKlinger/vps-monitoring", "PhilippKlinger/videoflix-deploy"]
 llm = true
+
+[projects.monitor_urls]
+"Videoflix · Web-App" = "https://videoflix.philipp-klinger.com/"
+"Videoflix · API" = "https://videoflix.philipp-klinger.com/api/health/"
 
 [[projects]]
 name = "status"

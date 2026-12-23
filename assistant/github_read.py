@@ -27,6 +27,12 @@ class RawChange:
     body: str
 
 
+@dataclass(frozen=True)
+class DeployRun:
+    started: datetime
+    detail: str
+
+
 def make_client(token: str) -> httpx.Client:
     return httpx.Client(
         base_url="https://api.github.com",
@@ -127,7 +133,7 @@ class GitHubReader:
             body=_without_trailers(body),
         )
 
-    def deploy_runs(self, repo: str, since: datetime) -> list[str]:
+    def deploy_runs(self, repo: str, since: datetime) -> list[DeployRun]:
         response = self._get(
             f"/repos/{repo}/actions/workflows/deploy.yml/runs",
             ok_404=True,
@@ -136,7 +142,7 @@ class GitHubReader:
         if response is None:
             return []
         try:
-            return [_run_line(run) for run in response.json()["workflow_runs"]]
+            return [_deploy_run(run) for run in response.json()["workflow_runs"]]
         except _SHAPE_ERRORS:
             raise GitHubUnavailable("GitHub returned an unexpected response") from None
 
@@ -148,7 +154,7 @@ class GitHubReader:
         return response.text
 
 
-def _run_line(run: dict) -> str:
-    when = _parse_time(run["created_at"]).strftime("%Y-%m-%d %H:%M")
+def _deploy_run(run: dict) -> DeployRun:
     result = run.get("conclusion") or run.get("status")
-    return f"Deploy {when} UTC: {result} ({run['event']}, {run['display_title']})"
+    detail = f"{result} ({run['event']}, {run['display_title']})"
+    return DeployRun(_parse_time(run["created_at"]), detail)

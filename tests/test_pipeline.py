@@ -1,6 +1,7 @@
 import json
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -503,7 +504,7 @@ def test_probe_error_still_creates_issue(caplog):
     s.deps.probe = boom
     handle_event(_event(), s.deps)
     body = s.store.calls("POST", "/issues")[0]["body"]
-    assert "- F1: Kuma:" in body and "- F2:" not in body
+    assert "- F1: Kuma:" in body and "- F3:" not in body
     assert len(s.telegram) == 1
     assert "UnicodeError" in caplog.text
 
@@ -532,11 +533,45 @@ def test_url_outside_the_allowlist_is_not_probed(caplog):
         handle_event(_event(url=url), s.deps)
         assert s.probe_calls == [], url
         body = s.store.calls("POST", "/issues")[0]["body"]
-        assert "- F1: Kuma:" in body and "- F2:" not in body
+        assert "- F1: Kuma:" in body and "- F3:" not in body
         assert "The monitor's URL was not probed." in body
         assert len(s.telegram) == 1
     assert "probe skipped" in caplog.text
     assert "evil.example" not in caplog.text
+
+
+def _with_monitor_urls(s, *urls):
+    project = replace(VIDEOFLIX, monitor_urls=urls)
+    s.deps.config = replace(s.deps.config, projects=(project,))
+
+
+def test_create_checks_the_other_monitors_of_the_project():
+    s = Setup(llm=False)
+    _with_monitor_urls(
+        s,
+        ("Videoflix · Web-App", "https://x.example/"),
+        ("Videoflix · API", "https://x.example/health"),
+    )
+    handle_event(_event(), s.deps)
+    assert s.probe_calls == ["https://x.example/health", "https://x.example/"]
+    body = s.store.calls("POST", "/issues")[0]["body"]
+    assert "Also checked, Videoflix · Web-App: HTTP 502 in 40 ms" in body
+
+
+def test_other_monitor_outside_the_allowlist_is_not_probed():
+    s = Setup(llm=False)
+    _with_monitor_urls(s, ("Videoflix · Web-App", "https://evil.example/"))
+    handle_event(_event(), s.deps)
+    assert s.probe_calls == ["https://x.example/health"]
+    assert "Also checked" not in s.store.calls("POST", "/issues")[0]["body"]
+
+
+def test_append_does_not_check_the_other_monitors():
+    s = Setup(llm=False)
+    _with_monitor_urls(s, ("Videoflix · API", "https://x.example/health"))
+    s.store.seed(1, ["incident", "project:videoflix", "monitor:videoflix-api"])
+    handle_event(_event("Videoflix · Web-App", url="https://x.example/"), s.deps)
+    assert s.probe_calls == ["https://x.example/"]
 
 
 def test_monitor_without_a_project_is_not_probed():

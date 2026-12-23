@@ -1,6 +1,21 @@
 [
   {
     "repo": "PhilippKlinger/videoflix-backend",
+    "sha": "3210eaa60b11938cd40be569983230628b7f6ca3",
+    "title": "Merge pull request #76 from PhilippKlinger/feature/end-sessions-on-password-reset",
+    "author": "PhilippKlinger",
+    "committed_at": "2026-12-21T14:03:02+00:00",
+    "files": [
+      "accounts_app/api/serializers.py",
+      "accounts_app/api/tokens.py",
+      "accounts_app/api/views.py",
+      "accounts_app/tests.py"
+    ],
+    "patch": "diff --git a/accounts_app/api/serializers.py b/accounts_app/api/serializers.py\n@@ -49,6 +49,9 @@ def create(self, validated_data):\n         return user\n \n \n+LOGIN_FAILED = \"Please check your entries and try again.\"\n+\n+\n class CustomLoginCookieSerializer(serializers.Serializer):\n     \"\"\"\n     Serializer for login via email/password; the view sets the JWT cookies.\n@@ -68,9 +71,7 @@ def validate(self, attrs):\n         )\n \n         if not user or not user.is_active:\n-            raise serializers.ValidationError(\n-                \"Please check your entries and try again.\"\n-            )\n+            raise serializers.ValidationError(LOGIN_FAILED)\n \n         return {\"user\": user}\n \ndiff --git a/accounts_app/api/tokens.py b/accounts_app/api/tokens.py\n@@ -5,6 +5,7 @@\n import logging\n from datetime import timedelta\n \n+from django.contrib.auth.models import update_last_login\n from django.core.cache import cache\n from django.db import transaction\n from django.utils import timezone\n@@ -49,6 +50,22 @@ def issue(user, lifetime=None):\n     return token\n \n \n+def issue_after_login(user):\n+    \"\"\"\n+    Return a refresh token for an account whose password was just checked, or None if the\n+    password was reset meanwhile. Without this check a login with the old password could\n+    overtake revoke_all().\n+    \"\"\"\n+    with transaction.atomic():\n+        unchanged = CustomUser.objects.select_for_update().filter(\n+            pk=user.pk, password=user.password, is_active=True\n+        )\n+        if unchanged.first() is None:\n+            return None\n+        update_last_login(None, user)\n+        return issue(user)\n+\n+\n def renew(presented):\n     \"\"\"\n     Return the refresh token to go on with, or None if the presented one is revoked\n@@ -84,11 +101,24 @@ def revoke(presented):\n                 _blacklist(successor)\n \n \n+def revoke_all(user):\n+    \"\"\"\n+    Revoke every refresh token of an account, after a password reset. Call it in a transaction\n… truncated",
+    "body": "feat(auth): end all sessions of an account on password reset"
+  },
+  {
+    "repo": "PhilippKlinger/videoflix-backend",
     "sha": "24f9d79dcf4bbeeae7c77d5d4eb56bb0aebf6cd0",
     "title": "fix: ignore email values that are not text in the account lookup",
     "author": "Philipp Klinger",
